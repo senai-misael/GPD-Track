@@ -46,7 +46,7 @@ const tag=(s,l)=>`<span class="tag ${s}">${l||ST[s]}</span>`;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const loc=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,16)};
 function qr(code,sz=4){const q=qrcode(0,'M');q.addData(code);q.make();return q.createSvgTag(sz,0)}
-const SUPA_URL='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImljZGhidndzbGdvbXR4dndnbHJ4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjA3OTc3NywiZXhwIjoyMTExNjU1Nzc3fQ.0_QC9Dh0lmnXGFBVcXlIYIelygkP0E-N6EEmEaaslgQ',SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImljZGhidndzbGdvbXR4dndnbHJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzk3NzcsImV4cCI6MjExMTY1NTc3N30.mg9qZS8ETe0MVmaiVt8XNmKq2-y8gwDt418csucxLMw';
+const SUPA_URL='https://supabase.com/dashboard/project/icdhbvwslgomtxvwglrx/settings/api-keys/legacy',SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImljZGhidndzbGdvbXR4dndnbHJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzk3NzcsImV4cCI6MjExMTY1NTc3N30.mg9qZS8ETe0MVmaiVt8XNmKq2-y8gwDt418csucxLMw';
 const sb=supabase.createClient(SUPA_URL,SUPA_KEY),TB=['tools','people','moves'],L={tools:[],people:[],moves:[]},cache={tools:{},people:{},moves:{}};
 async function load(n){const{data,error}=await sb.from(n).select('id,data');if(error)return;cache[n]={};data.forEach(r=>cache[n][r.id]=r.data);const docs=data.map(r=>({id:r.id,data:()=>r.data}));L[n].forEach(f=>f({docs}))}
 const fail=e=>{if(e){alert('Não foi possível salvar: '+(e.message||e));throw e}};
