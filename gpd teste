@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>GPD TRACK</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#eef1f6;--card:#fff;--tx:#10203a;--mut:#64708a;--bd:#dbe1ec;--pri:#0b2a5b;--ok:#16a34a;--use:#2563eb;--man:#f59e0b;--bad:#dc2626}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0b1220;--card:#131c30;--tx:#e6ebf5;--mut:#93a0ba;--bd:#26324d;--pri:#3b6fd4}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.app{display:flex;min-height:100vh}nav{width:220px;background:#0b2a5b;color:#fff;padding:16px 10px;position:sticky;top:0;height:100vh;flex:none}
+.logo{font-weight:800;font-size:20px;letter-spacing:.5px;padding:4px 10px 4px;display:flex;gap:8px;align-items:center}.logo small{display:block;font-weight:400;font-size:10px;opacity:.7;letter-spacing:0}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;color:#cfd9ee;padding:11px 12px;border-radius:8px;font-size:15px;cursor:pointer;margin-top:2px}
+nav button.on,nav button:hover{background:#17407f;color:#fff}
+main{flex:1;min-width:0;padding:18px;max-width:1100px}h1{margin:0 0 14px;font-size:22px}h2{font-size:16px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}.grid .card{margin:0}
+.kpi b{display:block;font-size:30px;line-height:1.1}.kpi span{color:var(--mut);font-size:13px}
+.tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:#fff}
+.disponivel{background:var(--ok)}.em_uso{background:var(--use)}.manutencao{background:var(--man)}.indisponivel,.atrasada{background:var(--bad)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);font-size:14px;vertical-align:middle}th{color:var(--mut);font-size:12px;text-transform:uppercase}
+.sc{overflow-x:auto}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font:inherit;margin:3px 0 10px}
+label{font-size:13px;color:var(--mut)}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:150px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:8px;padding:11px 16px;font:600 15px inherit;cursor:pointer}.btn.big{padding:16px;font-size:17px;width:100%}.btn.g{background:var(--mut)}.btn.r{background:var(--bad)}.btn.s{padding:6px 10px;font-size:13px}
+.bar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--bd)}.bar i{display:block}
+.msg{padding:10px 12px;border-radius:8px;margin-bottom:12px;background:#dcfce7;color:#14532d}.msg.e{background:#fee2e2;color:#7f1d1d}
+video{width:100%;max-width:420px;border-radius:12px;background:#000}.lab{display:inline-block;border:2px solid #0b2a5b;border-radius:8px;padding:8px;text-align:center;margin:4px;background:#fff;color:#0b2a5b;width:170px}
+.demo{font-size:11px;color:var(--mut)}
+@media(max-width:760px){.app{display:block}nav{width:100%;height:auto;position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px}.logo{display:none}nav button{width:auto;white-space:nowrap;margin:0;padding:9px 12px}main{padding:12px}}
+@media print{nav,.np{display:none!important}body{background:#fff}}
+</style></head><body><div class="app">
+<nav><div class="logo">&#9881; <div>GPD TRACK<small>Controle inteligente.</small></div></div>
+<button data-v="dash">Dashboard</button><button data-v="tools">Ferramentas</button><button data-v="move">Retirar / Devolver</button><button data-v="scan">Escanear QR</button><button data-v="people">Colaboradores</button><button data-v="hist">Histórico</button></nav>
+<main id="m"><p>Carregando…</p></main></div>
+<script>
+const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST={disponivel:'Disponível',em_uso:'Em utilização',manutencao:'Em manutenção',indisponivel:'Indisponível'};
+let db,admin=true,T=[],P=[],M=[],view='dash',sel=null,flash='',ready=0,stream=null,raf=0;
+const fd=d=>d?new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'—';
+const tool=id=>T.find(t=>t.id==id)||{},person=id=>P.find(p=>p.id==id)||{};
+const open=t=>M.find(x=>x.toolId==t&&!x.devolvida);
+const late=x=>x&&!x.devolvida&&new Date(x.prevista)<new Date();
+const days=x=>Math.max(1,Math.floor((Date.now()-new Date(x.prevista))/864e5));
+const tag=(s,l)=>`<span class="tag ${s}">${l||ST[s]}</span>`;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const loc=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,16)};
+function qr(code,sz=4){const q=qrcode(0,'M');q.addData(code);q.make();return q.createSvgTag(sz,0)}
+const SUPA_URL='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImljZGhidndzbGdvbXR4dndnbHJ4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjA3OTc3NywiZXhwIjoyMTExNjU1Nzc3fQ.0_QC9Dh0lmnXGFBVcXlIYIelygkP0E-N6EEmEaaslgQ',SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImljZGhidndzbGdvbXR4dndnbHJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzk3NzcsImV4cCI6MjExMTY1NTc3N30.mg9qZS8ETe0MVmaiVt8XNmKq2-y8gwDt418csucxLMw';
+const sb=supabase.createClient(SUPA_URL,SUPA_KEY),TB=['tools','people','moves'],L={tools:[],people:[],moves:[]},cache={tools:{},people:{},moves:{}};
+async function load(n){const{data,error}=await sb.from(n).select('id,data');if(error)return;cache[n]={};data.forEach(r=>cache[n][r.id]=r.data);const docs=data.map(r=>({id:r.id,data:()=>r.data}));L[n].forEach(f=>f({docs}))}
+const fail=e=>{if(e){alert('Não foi possível salvar: '+(e.message||e));throw e}};
+db={collection:n=>({
+ onSnapshot(f){L[n].push(f);load(n);return()=>{}},
+ doc:id=>({
+  async set(d){fail((await sb.from(n).upsert({id,data:d})).error);load(n)},
+  async update(d){fail((await sb.from(n).update({data:{...cache[n][id],...d}}).eq('id',id)).error);load(n)},
+  async delete(){fail((await sb.from(n).delete().eq('id',id)).error);load(n)}})})};
+function loginUI(m){$('#m').innerHTML=`<div class="card" style="max-width:380px;margin:40px auto"><div class="logo" style="color:var(--pri)">GPD TRACK</div><p class="demo">Controle inteligente. Ferramentas sempre rastreáveis.</p>${m?`<div class="msg e">${E(m)}</div>`:''}<label>E-mail</label><input id="em" type="email"><label>Senha (mín. 6 caracteres)</label><input id="pw" type="password"><button class="btn big" onclick="auth(0)">Entrar</button><p></p><button class="btn g big" onclick="auth(1)">Criar conta</button></div>`}
+async function auth(up){const c={email:$('#em').value.trim(),password:$('#pw').value};const{data,error}=up?await sb.auth.signUp(c):await sb.auth.signInWithPassword(c);if(error)return loginUI(error.message);if(!data.session)return loginUI('Conta criada. Confirme pelo e-mail e entre.');start()}
+async function init(){const{data}=await sb.auth.getSession();data.session?start():loginUI()}
+async function start(){
+ const{data:u}=await sb.auth.getUser();const{data:p}=await sb.from('profiles').select('role').eq('id',u.user.id).single();admin=p?.role==='admin';
+ if(!document.getElementById('out')){const b=document.createElement('button');b.id='out';b.textContent='Sair';b.onclick=async()=>{await sb.auth.signOut();location.reload()};$('nav').appendChild(b)}
+ ready=0;T=[];P=[];M=[];
+ const sub=(n,f)=>db.collection(n).onSnapshot(s=>{f(s.docs.map(d=>({id:d.id,...d.data()})));ready++;draw()});
+ sub('tools',a=>T=a);sub('people',a=>P=a);sub('moves',a=>M=a);
+ TB.forEach(n=>sb.channel('rt-'+n).on('postgres_changes',{event:'*',schema:'public',table:n},()=>load(n)).subscribe());
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+function go(v,id){stopCam();view=v;sel=id||null;flash='';draw()}
+function msg(t,e){flash=`<div class="msg ${e?'e':''}">${E(t)}</div>`;draw()}
+function draw(){
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==view));
+ if(!db||ready<3&&!T.length&&!P.length&&!M.length&&ready<3)return;
+ const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)&&view!='dash'&&$('#m').contains(f)&&view!='x'&&f.id!='q')return;
+ const h={dash,tools,move,scan,people,hist,detail}[view]();
+ $('#m').innerHTML=flash+h;flash='';if(view=='scan')camUI()
+}
+function dash(){
+ const n=s=>T.filter(t=>t.status==s).length,lt=M.filter(late),soon=M.filter(x=>!x.devolvida&&!late(x)&&new Date(x.prevista)-Date.now()<864e5);
+ const k=[['Total',T.length,'var(--pri)'],['Disponíveis',n('disponivel'),'var(--ok)'],['Em utilização',n('em_uso'),'var(--use)'],['Manutenção',n('manutencao'),'var(--man)'],['Indisponíveis',n('indisponivel'),'var(--bad)'],['Atrasadas',lt.length,'var(--bad)']];
+ const tot=T.length||1;
+ const cnt={};M.forEach(x=>cnt[x.toolId]=(cnt[x.toolId]||0)+1);
+ const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const empty=!T.length?`<div class="card"><h2>Sistema vazio</h2><p>Cadastre ferramentas ou carregue exemplos para testar.</p><button class="btn" onclick="demo()">Carregar dados de demonstração</button></div>`:'';
+ const hasDemo=[...T,...P,...M].some(x=>x.demo);
+ return `<h1>Dashboard</h1>${empty}<div class="grid">${k.map(([l,v,c])=>`<div class="card kpi" style="border-left:5px solid ${c}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+ <div class="card"><h2>Ferramentas por situação</h2><div class="bar">${[['disponivel','--ok'],['em_uso','--use'],['manutencao','--man'],['indisponivel','--bad']].map(([s,c])=>`<i style="width:${n(s)/tot*100}%;background:var(${c})"></i>`).join('')}</div></div>
+ <div class="card"><h2>Atenção necessária</h2>${lt.map(x=>`<p>${tag('atrasada','Atrasada')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · ${days(x)} dia(s) de atraso</p>`).join('')+soon.map(x=>`<p>${tag('manutencao','Vence em breve')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · até ${fd(x.prevista)}</p>`).join('')+T.filter(t=>t.status=='manutencao'||t.status=='indisponivel').map(t=>`<p>${tag(t.status)} <b>${E(t.nome)}</b></p>`).join('')||'<p class="demo">Nada pendente.</p>'}</div>
+ <div class="card"><h2>Mais utilizadas</h2>${top.map(([id,c])=>`<p>${E(tool(id).nome)} — ${c} retirada(s)</p>`).join('')||'<p class="demo">Sem movimentações.</p>'}</div>
+ <div class="card"><h2>Últimas movimentações</h2>${tbl(M.slice().sort((a,b)=>b.saida.localeCompare(a.saida)).slice(0,6))}</div>
+ ${hasDemo&&admin?'<button class="btn r s" onclick="rmDemo()">Remover dados de demonstração</button>':''}`
+}
+function tbl(a){return `<div class="sc"><table><tr><th>Ferramenta</th><th>Responsável</th><th>Saída</th><th>Previsão</th><th>Devolução</th><th>Situação</th></tr>${a.map(x=>`<tr><td>${E(tool(x.toolId).nome)}</td><td>${E(person(x.personId).nome)}</td><td>${fd(x.saida)}</td><td>${fd(x.prevista)}</td><td>${fd(x.devolvida)}</td><td>${x.devolvida?tag('disponivel','Devolvida'):late(x)?tag('atrasada','Atrasada'):tag('em_uso','Em utilização')}</td></tr>`).join('')||'<tr><td colspan=6 class="demo">Nenhum registro.</td></tr>'}</table></div>`}
+let fq='',fs='';
+function tools(){
+ const a=T.filter(t=>(!fs||t.status==fs)&&(!fq||[t.nome,t.codigo,t.patrimonio].join(' ').toLowerCase().includes(fq.toLowerCase())));
+ return `<h1>Ferramentas</h1><div class="card np"><div class="row"><div><label>Pesquisar por nome, código ou patrimônio</label><input id="q" value="${E(fq)}" oninput="fq=this.value;sr()"></div><div><label>Situação</label><select onchange="fs=this.value;draw()"><option value="">Todas</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${fs==k?'selected':''}>${v}</option>`).join('')}</select></div></div>
+ ${admin?'<button class="btn" onclick="go(\'detail\',\'new\')">+ Nova ferramenta</button> ':''}<button class="btn g" onclick="print()">Imprimir etiquetas QR</button></div>
+ <div class="card"><div class="sc"><table><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Situação</th><th></th></tr>${a.map(t=>`<tr><td>${E(t.codigo)}</td><td>${E(t.nome)}${t.demo?' <span class="demo">(demo)</span>':''}</td><td>${E(t.categoria)}</td><td>${tag(t.status)}</td><td><button class="btn s" onclick="go('detail','${t.id}')">Abrir</button></td></tr>`).join('')||'<tr><td colspan=5 class="demo">Nenhuma ferramenta.</td></tr>'}</table></div></div>
+ <div style="display:none" class="labs"></div><div id="labels" style="display:none">${a.map(lab).join('')}</div>`
+}
+function sr(){const p=$('#q').selectionStart;draw2();}
+function draw2(){const q=$('#q');const v=q.value;const m=$('#m');const ae=1;const h=tools();m.innerHTML=h;const n=$('#q');n.focus();n.setSelectionRange(v.length,v.length)}
+const lab=t=>`<div class="lab"><b>GPD TRACK</b><br>${qr(t.codigo,3)}<br>${E(t.nome)}<br><small>${E(t.codigo)}</small></div>`;
+function detail(){
+ if(sel=='new'||!sel){return `<h1>Nova ferramenta</h1><div class="card">${tform({})}</div>`}
+ const t=tool(sel),x=open(t.id),h=M.filter(m=>m.toolId==t.id).sort((a,b)=>b.saida.localeCompare(a.saida));
+ return `<h1>${E(t.nome)}</h1><div class="card"><div class="row"><div><p>${tag(t.status)} ${x&&late(x)?tag('atrasada','Atrasada'):''}</p><p><b>Código:</b> ${E(t.codigo)}<br><b>Categoria:</b> ${E(t.categoria)}<br><b>Marca/modelo:</b> ${E(t.marca)} ${E(t.modelo)}<br><b>Patrimônio:</b> ${E(t.patrimonio)}<br><b>Conservação:</b> ${E(t.conservacao)}<br><b>Obs.:</b> ${E(t.obs)}</p>
+ ${x?`<p><b>Responsável:</b> ${E(person(x.personId).nome)}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`:''}</div><div style="max-width:170px">${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
+ <button class="btn" onclick="go('move','${t.id}')">${t.status=='disponivel'?'Retirar':x?'Devolver':'Ver'}</button> <button class="btn g" onclick="print()">Imprimir etiqueta</button>
+ ${admin?` <button class="btn g" onclick="go('detail','edit')">Editar</button> <button class="btn r" onclick="delT('${t.id}')">Excluir</button>`:''}</div>
+ <div class="card"><h2>Histórico</h2>${tbl(h)}</div><div id="labels" style="display:none">${lab(t)}</div>`
+}
+function tform(t){return `<div class="row"><div><label>Código único *</label><input id="f_codigo" value="${E(t.codigo)}"></div><div><label>Nome *</label><input id="f_nome" value="${E(t.nome)}"></div></div>
+<div class="row"><div><label>Categoria</label><select id="f_categoria">${['Ferramentas elétricas','Ferramentas manuais','Equipamentos de medição','Equipamentos de segurança','Acessórios','Outros'].map(c=>`<option ${t.categoria==c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Patrimônio</label><input id="f_patrimonio" value="${E(t.patrimonio)}"></div></div>
+<div class="row"><div><label>Marca</label><input id="f_marca" value="${E(t.marca)}"></div><div><label>Modelo</label><input id="f_modelo" value="${E(t.modelo)}"></div></div>
+<div class="row"><div><label>Conservação</label><select id="f_conservacao">${['Ótimo','Bom','Regular','Ruim'].map(c=>`<option ${t.conservacao==c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Situação</label><select id="f_status">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${(t.status||'disponivel')==k?'selected':''}>${v}</option>`).join('')}</select></div></div>
+<label>Observações</label><textarea id="f_obs">${E(t.obs)}</textarea><button class="btn big" onclick="saveT('${t.id||''}')">Salvar</button>`}
+async function saveT(id){
+ const g=k=>$('#f_'+k).value.trim(),d={};['codigo','nome','categoria','patrimonio','marca','modelo','conservacao','status','obs'].forEach(k=>d[k]=g(k));
+ if(!d.codigo||!d.nome)return msg('Informe código e nome.',1);
+ if(T.some(t=>t.codigo==d.codigo&&t.id!=id))return msg('Já existe ferramenta com esse código.',1);
+ if(id){const o=open(id);if(o&&d.status!='em_uso')return msg('Ferramenta retirada: registre a devolução antes.',1);await db.collection('tools').doc(id).update(d)}else await db.collection('tools').doc(uid()).set(d);
+ msg('Ferramenta salva.');go('tools')
+}
+async function delT(id){if(open(id))return msg('Ferramenta em uso não pode ser excluída.',1);if(M.some(m=>m.toolId==id)&&!confirm('Há histórico vinculado. Excluir mesmo assim?'))return;await db.collection('tools').doc(id).delete();go('tools')}
+const edit0=detail;detail=function(){if(sel=='edit'){const t=window._et||{};return `<h1>Editar</h1><div class="card">${tform(t)}</div>`}return edit0()};
+function move(){
+ const t=sel&&tool(sel).id?tool(sel):null,x=t&&open(t.id);
+ const opts=(f)=>T.filter(f).map(o=>`<option value="${o.id}" ${t&&t.id==o.id?'selected':''}>${E(o.nome)} (${E(o.codigo)})</option>`).join('');
+ return `<h1>Retirar / Devolver</h1><div class="row"><div class="card"><h2>Retirada</h2><label>Ferramenta disponível</label><select id="r_t">${opts(o=>o.status=='disponivel')}</select>
+ <label>Colaborador</label><select id="r_p">${P.filter(p=>p.ativo!==false).map(p=>`<option value="${p.id}">${E(p.nome)}</option>`).join('')}</select>
+ <label>Local de utilização</label><input id="r_l"><label>Serviço / atividade</label><input id="r_s"><label>Previsão de devolução</label><input id="r_d" type="datetime-local" value="${loc(new Date(Date.now()+864e5))}"><label>Observações</label><input id="r_o">
+ <button class="btn big" onclick="withdraw()">Confirmar retirada</button></div>
+ <div class="card"><h2>Devolução</h2><label>Ferramenta em utilização</label><select id="d_t">${opts(o=>o.status=='em_uso')}</select><label>Estado na devolução</label><select id="d_c"><option>Bom</option><option>Com problema → manutenção</option><option>Com problema → indisponível</option></select><label>Observações / danos</label><input id="d_o"><button class="btn big" onclick="giveBack()">Confirmar devolução</button></div></div>`
+}
+async function withdraw(){
+ const id=$('#r_t').value,p=$('#r_p').value,pr=$('#r_d').value;
+ if(!id||!p||!pr)return msg('Escolha ferramenta, colaborador e previsão.',1);
+ if(tool(id).status!='disponivel'||open(id))return msg('Essa ferramenta não está disponível.',1);
+ await db.collection('moves').doc(uid()).set({toolId:id,personId:p,local:$('#r_l').value,servico:$('#r_s').value,obs:$('#r_o').value,saida:new Date().toISOString(),prevista:new Date(pr).toISOString(),devolvida:null});
+ await db.collection('tools').doc(id).update({status:'em_uso'});msg('Retirada registrada.');go('dash')
+}
+async function giveBack(){
+ const id=$('#d_t').value,x=open(id),c=$('#d_c').value;if(!x)return msg('Nenhuma retirada aberta para essa ferramenta.',1);
+ await db.collection('moves').doc(x.id).update({devolvida:new Date().toISOString(),condicao:c,obsDev:$('#d_o').value});
+ await db.collection('tools').doc(id).update({status:c.includes('manutenção')?'manutencao':c.includes('indisp')?'indisponivel':'disponivel'});msg('Devolução registrada.');go('dash')
+}
+function scan(){return `<h1>Escanear QR Code</h1><div class="card"><video id="v" playsinline muted></video><p class="demo" id="cs">Aponte a câmera para a etiqueta.</p><label>Ou digite o código da ferramenta</label><div class="row"><input id="code" placeholder="Ex.: GPD-001"><button class="btn" style="flex:none" onclick="found($('#code').value)">Buscar</button></div></div>`}
+function found(c){c=(c||'').trim();const t=T.find(t=>t.codigo.toLowerCase()==c.toLowerCase());if(!t)return $('#cs')?($('#cs').textContent='Código não encontrado: '+c):0;go('detail',t.id)}
+async function camUI(){
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('#v');v.srcObject=stream;await v.play();const cv=document.createElement('canvas'),cx=cv.getContext('2d');
+ const tick=()=>{if(!stream)return;if(v.videoWidth){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);if(r){found(r.data);return}}raf=requestAnimationFrame(tick)};tick()}
+ catch(e){const c=$('#cs');if(c)c.textContent='Câmera indisponível. Digite o código abaixo.';const v=$('#v');if(v)v.style.display='none'}
+}
+function stopCam(){cancelAnimationFrame(raf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function people(){
+ return `<h1>Colaboradores</h1>${admin?`<div class="card"><h2>Novo colaborador</h2><div class="row"><input id="p_n" placeholder="Nome completo"><input id="p_m" placeholder="Matrícula"><input id="p_s" placeholder="Setor"></div><button class="btn" onclick="addP()">Cadastrar</button></div>`:''}
+ <div class="card"><div class="sc"><table><tr><th>Nome</th><th>Matrícula</th><th>Setor</th><th>Com ele agora</th><th></th></tr>${P.map(p=>{const w=M.filter(x=>x.personId==p.id&&!x.devolvida);return `<tr><td>${E(p.nome)}${p.demo?' <span class="demo">(demo)</span>':''}${p.ativo===false?' <span class="demo">inativo</span>':''}</td><td>${E(p.matricula)}</td><td>${E(p.setor)}</td><td>${w.map(x=>E(tool(x.toolId).nome)+(late(x)?' ⚠':'')).join(', ')||'—'}</td><td>${admin?`<button class="btn s g" onclick="togP('${p.id}')">${p.ativo===false?'Ativar':'Desativar'}</button>`:''}</td></tr>`}).join('')||'<tr><td colspan=5 class="demo">Nenhum colaborador.</td></tr>'}</table></div></div>`
+}
+async function addP(){const n=$('#p_n').value.trim();if(!n)return msg('Informe o nome.',1);await db.collection('people').doc(uid()).set({nome:n,matricula:$('#p_m').value,setor:$('#p_s').value,ativo:true});msg('Colaborador cadastrado.')}
+async function togP(id){const p=person(id);if(p.ativo!==false&&M.some(x=>x.personId==id&&!x.devolvida))return msg('Há ferramentas sob responsabilidade dele.',1);await db.collection('people').doc(id).update({ativo:p.ativo===false})}
+let hf='';
+function hist(){const a=M.filter(x=>!hf||x.toolId==hf).sort((a,b)=>b.saida.localeCompare(a.saida));
+ return `<h1>Histórico de movimentações</h1><div class="card"><label>Filtrar por ferramenta</label><select onchange="hf=this.value;draw()"><option value="">Todas</option>${T.map(t=>`<option value="${t.id}" ${hf==t.id?'selected':''}>${E(t.nome)}</option>`).join('')}</select></div><div class="card">${tbl(a)}</div>`}
+async function demo(){
+ const tl=[['Furadeira de impacto','Ferramentas elétricas'],['Esmerilhadeira','Ferramentas elétricas'],['Parafusadeira','Ferramentas elétricas'],['Martelete','Ferramentas elétricas'],['Chave de impacto','Ferramentas elétricas'],['Multímetro','Equipamentos de medição'],['Alicate amperímetro','Equipamentos de medição'],['Jogo de chaves','Ferramentas manuais']],ids=[];
+ for(let i=0;i<tl.length;i++){const id='demo-t'+i;ids.push(id);await db.collection('tools').doc(id).set({codigo:'GPD-'+String(i+1).padStart(3,'0'),nome:tl[i][0],categoria:tl[i][1],patrimonio:'PAT-'+(100+i),conservacao:'Bom',status:'disponivel',demo:true})}
+ for(const [i,n,s] of [[0,'Carlos Silva','Manutenção'],[1,'Ana Souza','Obras'],[2,'João Lima','Elétrica']])await db.collection('people').doc('demo-p'+i).set({nome:n,matricula:'M'+(100+i),setor:s,ativo:true,demo:true});
+ const d=(h)=>new Date(Date.now()+h*36e5).toISOString();
+ await db.collection('moves').doc('demo-m0').set({toolId:'demo-t0',personId:'demo-p0',local:'Obra Centro',servico:'Instalação',saida:d(-72),prevista:d(-24),devolvida:null,demo:true});await db.collection('tools').doc('demo-t0').update({status:'em_uso'});
+ await db.collection('moves').doc('demo-m1').set({toolId:'demo-t5',personId:'demo-p2',local:'Oficina',servico:'Teste',saida:d(-5),prevista:d(20),devolvida:null,demo:true});await db.collection('tools').doc('demo-t5').update({status:'em_uso'});
+ await db.collection('tools').doc('demo-t3').update({status:'manutencao'});msg('Dados de demonstração carregados.')
+}
+async function rmDemo(){if(!confirm('Excluir todos os registros de demonstração?'))return;for(const [c,a] of [['moves',M],['tools',T],['people',P]])for(const x of a.filter(x=>x.demo))await db.collection(c).doc(x.id).delete();msg('Demonstração removida.')}
+const go0=go;go=function(v,id){if(v=='detail'&&id=='edit'){window._et=tool(sel)}go0(v,id==='edit'?'edit':id)};
+init();
+</script></body></html>
