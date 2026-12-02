@@ -33,11 +33,13 @@ video{width:100%;max-width:420px;border-radius:12px;background:#000}.lab{display
 <nav><div class="logo">&#9881; <div>GPD TRACK<small>Controle inteligente.</small></div></div>
 <button data-v="dash">Dashboard</button><button data-v="tools">Ferramentas</button><button data-v="move">Retirar / Devolver</button><button data-v="scan">Escanear QR</button><button data-v="people">Colaboradores</button><button data-v="hist">Histórico</button></nav>
 <main id="m"><p>Carregando…</p></main></div>
+<script src="config.js"></script>
 <script>
 const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ST={disponivel:'Disponível',em_uso:'Em utilização',manutencao:'Em manutenção',indisponivel:'Indisponível'};
 let db,admin=true,T=[],P=[],M=[],view='dash',sel=null,flash='',ready=0,stream=null,raf=0;
 const fd=d=>d?new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'—';
+const nota=id=>{const m=M.filter(m=>m.toolId==id&&m.devolvida&&m.obsDev).sort((a,b)=>b.devolvida.localeCompare(a.devolvida))[0];return m?m.obsDev:''};
 const tool=id=>T.find(t=>t.id==id)||{},person=id=>P.find(p=>p.id==id)||{};
 const open=t=>M.find(x=>x.toolId==t&&!x.devolvida);
 const late=x=>x&&!x.devolvida&&new Date(x.prevista)<new Date();
@@ -46,7 +48,6 @@ const tag=(s,l)=>`<span class="tag ${s}">${l||ST[s]}</span>`;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const loc=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,16)};
 function qr(code,sz=4){const q=qrcode(0,'M');q.addData(code);q.make();return q.createSvgTag(sz,0)}
-const SUPA_URL='https://icdhbvwslgomtxvwglrx.supabase.co',SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImljZGhidndzbGdvbXR4dndnbHJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzk3NzcsImV4cCI6MjExMTY1NTc3N30.mg9qZS8ETe0MVmaiVt8XNmKq2-y8gwDt418csucxLMw';
 let uemail='';Object.defineProperty(window,'me',{get:()=>(P.find(p=>p.email&&p.email.toLowerCase()==uemail)||{}).id});
 const sb=supabase.createClient(SUPA_URL,SUPA_KEY),TB=['tools','people','moves'],L={tools:[],people:[],moves:[]},cache={tools:{},people:{},moves:{}};
 async function load(n){const{data,error}=await sb.from(n).select('id,data');if(error)return;cache[n]={};data.forEach(r=>cache[n][r.id]=r.data);const docs=data.map(r=>({id:r.id,data:()=>r.data}));L[n].forEach(f=>f({docs}))}
@@ -88,12 +89,12 @@ function dash(){
  const hasDemo=[...T,...P,...M].some(x=>x.demo);
  return `<h1>Dashboard</h1>${empty}<div class="grid">${k.map(([l,v,c])=>`<div class="card kpi" style="border-left:5px solid ${c}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
  <div class="card"><h2>Ferramentas por situação</h2><div class="bar">${[['disponivel','--ok'],['em_uso','--use'],['manutencao','--man'],['indisponivel','--bad']].map(([s,c])=>`<i style="width:${n(s)/tot*100}%;background:var(${c})"></i>`).join('')}</div></div>
- <div class="card"><h2>Atenção necessária</h2>${lt.map(x=>`<p>${tag('atrasada','Atrasada')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · ${days(x)} dia(s) de atraso</p>`).join('')+soon.map(x=>`<p>${tag('manutencao','Vence em breve')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · até ${fd(x.prevista)}</p>`).join('')+T.filter(t=>t.status=='manutencao'||t.status=='indisponivel').map(t=>`<p>${tag(t.status)} <b>${E(t.nome)}</b></p>`).join('')||'<p class="demo">Nada pendente.</p>'}</div>
+ <div class="card"><h2>Atenção necessária</h2>${lt.map(x=>`<p>${tag('atrasada','Atrasada')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · ${days(x)} dia(s) de atraso</p>`).join('')+soon.map(x=>`<p>${tag('manutencao','Vence em breve')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · até ${fd(x.prevista)}</p>`).join('')+T.filter(t=>t.status=='manutencao'||t.status=='indisponivel').map(t=>`<p>${tag(t.status)} <b>${E(t.nome)}</b>${nota(t.id)?' — “'+E(nota(t.id))+'”':''}</p>`).join('')||'<p class="demo">Nada pendente.</p>'}</div>
  <div class="card"><h2>Mais utilizadas</h2>${top.map(([id,c])=>`<p>${E(tool(id).nome)} — ${c} retirada(s)</p>`).join('')||'<p class="demo">Sem movimentações.</p>'}</div>
  <div class="card"><h2>Últimas movimentações</h2>${tbl(M.slice().sort((a,b)=>b.saida.localeCompare(a.saida)).slice(0,6))}</div>
  ${hasDemo&&admin?'<button class="btn r s" onclick="rmDemo()">Remover dados de demonstração</button>':''}`
 }
-function tbl(a){return `<div class="sc"><table><tr><th>Ferramenta</th><th>Responsável</th><th>Saída</th><th>Previsão</th><th>Devolução</th><th>Situação</th></tr>${a.map(x=>`<tr><td>${E(tool(x.toolId).nome)}</td><td>${E(person(x.personId).nome)}</td><td>${fd(x.saida)}</td><td>${fd(x.prevista)}</td><td>${fd(x.devolvida)}</td><td>${x.devolvida?tag('disponivel','Devolvida'):late(x)?tag('atrasada','Atrasada'):tag('em_uso','Em utilização')}</td></tr>`).join('')||'<tr><td colspan=6 class="demo">Nenhum registro.</td></tr>'}</table></div>`}
+function tbl(a){return `<div class="sc"><table><tr><th>Ferramenta</th><th>Responsável</th><th>Saída</th><th>Previsão</th><th>Devolução</th><th>Situação</th><th>Observações</th></tr>${a.map(x=>`<tr><td>${E(tool(x.toolId).nome)}</td><td>${E(person(x.personId).nome)}</td><td>${fd(x.saida)}</td><td>${fd(x.prevista)}</td><td>${fd(x.devolvida)}</td><td>${x.devolvida?tag('disponivel','Devolvida'):late(x)?tag('atrasada','Atrasada'):tag('em_uso','Em utilização')}</td><td>${x.obs?`<div class="demo">Retirada: ${E(x.obs)}</div>`:''}${x.devolvida?`<div>${E(x.condicao)}${x.obsDev?': '+E(x.obsDev):''}</div>`:''}</td></tr>`).join('')||'<tr><td colspan=7 class="demo">Nenhum registro.</td></tr>'}</table></div>`}
 let fq='',fs='',fc='',fo='asc';
 const CATS=['Ferramentas elétricas','Ferramentas manuais','Equipamentos de medição','Equipamentos de segurança','Acessórios','Outros'];
 function rf(){$('#m').innerHTML=tools()}
@@ -115,7 +116,7 @@ const lab=t=>`<div class="lab"><b>GPD TRACK</b><br>${qr(t.codigo,3)}<br>${E(t.no
 function detail(){
  if(sel=='new'||!sel){return `<h1>Nova ferramenta</h1><div class="card">${tform({})}</div>`}
  const t=tool(sel),x=open(t.id),h=M.filter(m=>m.toolId==t.id).sort((a,b)=>b.saida.localeCompare(a.saida));
- return `<h1>${E(t.nome)}</h1><div class="card"><div class="row"><div><p>${tag(t.status)} ${x&&late(x)?tag('atrasada','Atrasada'):''}</p><p><b>Código:</b> ${E(t.codigo)}<br><b>Categoria:</b> ${E(t.categoria)}<br><b>Marca/modelo:</b> ${E(t.marca)} ${E(t.modelo)}<br><b>Patrimônio:</b> ${E(t.patrimonio)}<br><b>Conservação:</b> ${E(t.conservacao)}<br><b>Obs.:</b> ${E(t.obs)}</p>
+ return `<h1>${E(t.nome)}</h1><div class="card"><div class="row"><div><p>${tag(t.status)} ${x&&late(x)?tag('atrasada','Atrasada'):''}</p><p><b>Código:</b> ${E(t.codigo)}<br><b>Categoria:</b> ${E(t.categoria)}<br><b>Marca/modelo:</b> ${E(t.marca)} ${E(t.modelo)}<br><b>Patrimônio:</b> ${E(t.patrimonio)}<br><b>Conservação:</b> ${E(t.conservacao)}<br><b>Obs.:</b> ${E(t.obs)}${nota(t.id)?'<br><b>Última obs. de devolução:</b> '+E(nota(t.id)):''}</p>
  ${x?`<p><b>Responsável:</b> ${E(person(x.personId).nome)}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`:''}</div><div style="max-width:170px">${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
  <button class="btn" onclick="go('move','${t.id}')">${t.status=='disponivel'?'Retirar':x?'Devolver':'Ver'}</button> <button class="btn g" onclick="print()">Imprimir etiqueta</button>
  ${admin?` <button class="btn g" onclick="go('detail','edit')">Editar</button> <button class="btn r" onclick="delT('${t.id}')">Excluir</button>`:''}</div>
