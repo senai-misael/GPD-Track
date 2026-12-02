@@ -46,7 +46,8 @@ const tag=(s,l)=>`<span class="tag ${s}">${l||ST[s]}</span>`;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const loc=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,16)};
 function qr(code,sz=4){const q=qrcode(0,'M');q.addData(code);q.make();return q.createSvgTag(sz,0)}
-const SUPA_URL='https://icdhbvwslgomtxvwglrx.supabase.co',SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImljZGhidndzbGdvbXR4dndnbHJ4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NjA3OTc3NywiZXhwIjoyMTExNjU1Nzc3fQ.0_QC9Dh0lmnXGFBVcXlIYIelygkP0E-N6EEmEaaslgQ';
+const SUPA_URL='https://icdhbvwslgomtxvwglrx.supabase.co',SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImljZGhidndzbGdvbXR4dndnbHJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzk3NzcsImV4cCI6MjExMTY1NTc3N30.mg9qZS8ETe0MVmaiVt8XNmKq2-y8gwDt418csucxLMw';
+let uemail='';Object.defineProperty(window,'me',{get:()=>(P.find(p=>p.email&&p.email.toLowerCase()==uemail)||{}).id});
 const sb=supabase.createClient(SUPA_URL,SUPA_KEY),TB=['tools','people','moves'],L={tools:[],people:[],moves:[]},cache={tools:{},people:{},moves:{}};
 async function load(n){const{data,error}=await sb.from(n).select('id,data');if(error)return;cache[n]={};data.forEach(r=>cache[n][r.id]=r.data);const docs=data.map(r=>({id:r.id,data:()=>r.data}));L[n].forEach(f=>f({docs}))}
 const fail=e=>{if(e){alert('Não foi possível salvar: '+(e.message||e));throw e}};
@@ -60,7 +61,7 @@ function loginUI(m){$('#m').innerHTML=`<div class="card" style="max-width:380px;
 async function auth(up){const c={email:$('#em').value.trim(),password:$('#pw').value};const{data,error}=up?await sb.auth.signUp(c):await sb.auth.signInWithPassword(c);if(error)return loginUI(error.message);if(!data.session)return loginUI('Conta criada. Confirme pelo e-mail e entre.');start()}
 async function init(){const{data}=await sb.auth.getSession();data.session?start():loginUI()}
 async function start(){
- const{data:u}=await sb.auth.getUser();const{data:p}=await sb.from('profiles').select('role').eq('id',u.user.id).single();admin=p?.role==='admin';
+ const{data:u}=await sb.auth.getUser();const{data:p}=await sb.from('profiles').select('role').eq('id',u.user.id).single();admin=p?.role==='admin';uemail=(u.user.email||'').toLowerCase();
  if(!document.getElementById('out')){const b=document.createElement('button');b.id='out';b.textContent='Sair';b.onclick=async()=>{await sb.auth.signOut();location.reload()};$('nav').appendChild(b)}
  ready=0;T=[];P=[];M=[];
  const sub=(n,f)=>db.collection(n).onSnapshot(s=>{f(s.docs.map(d=>({id:d.id,...d.data()})));ready++;draw()});
@@ -93,13 +94,20 @@ function dash(){
  ${hasDemo&&admin?'<button class="btn r s" onclick="rmDemo()">Remover dados de demonstração</button>':''}`
 }
 function tbl(a){return `<div class="sc"><table><tr><th>Ferramenta</th><th>Responsável</th><th>Saída</th><th>Previsão</th><th>Devolução</th><th>Situação</th></tr>${a.map(x=>`<tr><td>${E(tool(x.toolId).nome)}</td><td>${E(person(x.personId).nome)}</td><td>${fd(x.saida)}</td><td>${fd(x.prevista)}</td><td>${fd(x.devolvida)}</td><td>${x.devolvida?tag('disponivel','Devolvida'):late(x)?tag('atrasada','Atrasada'):tag('em_uso','Em utilização')}</td></tr>`).join('')||'<tr><td colspan=6 class="demo">Nenhum registro.</td></tr>'}</table></div>`}
-let fq='',fs='';
+let fq='',fs='',fc='',fo='asc';
+const CATS=['Ferramentas elétricas','Ferramentas manuais','Equipamentos de medição','Equipamentos de segurança','Acessórios','Outros'];
+function rf(){$('#m').innerHTML=tools()}
 function tools(){
- const a=T.filter(t=>(!fs||t.status==fs)&&(!fq||[t.nome,t.codigo,t.patrimonio].join(' ').toLowerCase().includes(fq.toLowerCase())));
- return `<h1>Ferramentas</h1><div class="card np"><div class="row"><div><label>Pesquisar por nome, código ou patrimônio</label><input id="q" value="${E(fq)}" oninput="fq=this.value;sr()"></div><div><label>Situação</label><select onchange="fs=this.value;draw()"><option value="">Todas</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${fs==k?'selected':''}>${v}</option>`).join('')}</select></div></div>
- ${admin?'<button class="btn" onclick="go(\'detail\',\'new\')">+ Nova ferramenta</button> ':''}<button class="btn g" onclick="print()">Imprimir etiquetas QR</button></div>
- <div class="card"><div class="sc"><table><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Situação</th><th></th></tr>${a.map(t=>`<tr><td>${E(t.codigo)}</td><td>${E(t.nome)}${t.demo?' <span class="demo">(demo)</span>':''}</td><td>${E(t.categoria)}</td><td>${tag(t.status)}</td><td><button class="btn s" onclick="go('detail','${t.id}')">Abrir</button></td></tr>`).join('')||'<tr><td colspan=5 class="demo">Nenhuma ferramenta.</td></tr>'}</table></div></div>
- <div style="display:none" class="labs"></div><div id="labels" style="display:none">${a.map(lab).join('')}</div>`
+ const nc=(x,y)=>String(x.codigo).localeCompare(String(y.codigo),undefined,{numeric:true});
+ const a=T.filter(t=>(!fs||t.status==fs)&&(!fc||t.categoria==fc)&&(!fq||[t.nome,t.codigo,t.patrimonio].join(' ').toLowerCase().includes(fq.toLowerCase()))).sort(fo=='desc'?(x,y)=>nc(y,x):fo=='nome'?(x,y)=>String(x.nome).localeCompare(String(y.nome)):nc);
+ const op=(l,k,v)=>`<option value="${k}" ${v==k?'selected':''}>${l}</option>`;
+ return `<h1>Ferramentas</h1><div class="card np"><div class="row"><div><label>Pesquisar por nome, código ou patrimônio</label><input id="q" value="${E(fq)}" oninput="fq=this.value;sr()"></div>
+ <div><label>Categoria</label><select onchange="fc=this.value;rf()"><option value="">Todas</option>${CATS.map(c=>op(c,c,fc)).join('')}</select></div>
+ <div><label>Situação</label><select onchange="fs=this.value;rf()"><option value="">Todas</option>${Object.entries(ST).map(([k,v])=>op(v,k,fs)).join('')}</select></div>
+ <div><label>Ordenar por</label><select onchange="fo=this.value;rf()">${op('Código (crescente)','asc',fo)}${op('Código (decrescente)','desc',fo)}${op('Nome (A-Z)','nome',fo)}</select></div></div>
+ ${admin?'<button class="btn" onclick="go(\'detail\',\'new\')">+ Nova ferramenta</button> ':''}<button class="btn g" onclick="print()">Imprimir etiquetas QR (lista filtrada)</button></div>
+ <div class="card"><p class="demo">${a.length} de ${T.length} ferramenta(s)</p><div class="sc"><table><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Situação</th><th></th></tr>${a.map(t=>`<tr><td>${E(t.codigo)}</td><td>${E(t.nome)}${t.demo?' <span class="demo">(demo)</span>':''}</td><td>${E(t.categoria)}</td><td>${tag(t.status)}</td><td><button class="btn s" onclick="go('detail','${t.id}')">Abrir</button></td></tr>`).join('')||'<tr><td colspan=5 class="demo">Nenhuma ferramenta.</td></tr>'}</table></div></div>
+ <div id="labels" style="display:none">${a.map(lab).join('')}</div>`
 }
 function sr(){const p=$('#q').selectionStart;draw2();}
 function draw2(){const q=$('#q');const v=q.value;const m=$('#m');const ae=1;const h=tools();m.innerHTML=h;const n=$('#q');n.focus();n.setSelectionRange(v.length,v.length)}
@@ -130,21 +138,23 @@ const edit0=detail;detail=function(){if(sel=='edit'){const t=window._et||{};retu
 function move(){
  const t=sel&&tool(sel).id?tool(sel):null,x=t&&open(t.id);
  const opts=(f)=>T.filter(f).map(o=>`<option value="${o.id}" ${t&&t.id==o.id?'selected':''}>${E(o.nome)} (${E(o.codigo)})</option>`).join('');
- return `<h1>Retirar / Devolver</h1><div class="row"><div class="card"><h2>Retirada</h2><label>Ferramenta disponível</label><select id="r_t">${opts(o=>o.status=='disponivel')}</select>
- <label>Colaborador</label><select id="r_p">${P.filter(p=>p.ativo!==false).map(p=>`<option value="${p.id}">${E(p.nome)}</option>`).join('')}</select>
+ return `<h1>Retirar / Devolver</h1>${!admin&&!me?'<div class="msg e">Seu e-mail ainda não está vinculado a um colaborador. Peça ao administrador para cadastrá-lo com o e-mail que você usa para entrar.</div>':''}<div class="row"><div class="card"><h2>Retirada</h2><label>Ferramenta disponível</label><select id="r_t">${opts(o=>o.status=='disponivel')}</select>
+ <label>Colaborador</label><select id="r_p">${P.filter(p=>p.ativo!==false&&(admin||p.id==me)).map(p=>`<option value="${p.id}">${E(p.nome)}</option>`).join('')}</select>
  <label>Local de utilização</label><input id="r_l"><label>Serviço / atividade</label><input id="r_s"><label>Previsão de devolução</label><input id="r_d" type="datetime-local" value="${loc(new Date(Date.now()+864e5))}"><label>Observações</label><input id="r_o">
  <button class="btn big" onclick="withdraw()">Confirmar retirada</button></div>
- <div class="card"><h2>Devolução</h2><label>Ferramenta em utilização</label><select id="d_t">${opts(o=>o.status=='em_uso')}</select><label>Estado na devolução</label><select id="d_c"><option>Bom</option><option>Com problema → manutenção</option><option>Com problema → indisponível</option></select><label>Observações / danos</label><input id="d_o"><button class="btn big" onclick="giveBack()">Confirmar devolução</button></div></div>`
+ <div class="card"><h2>Devolução</h2><label>Ferramenta em utilização</label><select id="d_t">${opts(o=>o.status=='em_uso'&&(admin||open(o.id)?.personId==me))}</select><label>Estado na devolução</label><select id="d_c"><option>Bom</option><option>Com problema → manutenção</option><option>Com problema → indisponível</option></select><label>Observações / danos</label><input id="d_o"><button class="btn big" onclick="giveBack()">Confirmar devolução</button></div></div>`
 }
 async function withdraw(){
  const id=$('#r_t').value,p=$('#r_p').value,pr=$('#r_d').value;
  if(!id||!p||!pr)return msg('Escolha ferramenta, colaborador e previsão.',1);
+ if(!admin&&p!==me)return msg('Você só pode retirar ferramentas no seu próprio nome.',1);
  if(tool(id).status!='disponivel'||open(id))return msg('Essa ferramenta não está disponível.',1);
  await db.collection('moves').doc(uid()).set({toolId:id,personId:p,local:$('#r_l').value,servico:$('#r_s').value,obs:$('#r_o').value,saida:new Date().toISOString(),prevista:new Date(pr).toISOString(),devolvida:null});
  await db.collection('tools').doc(id).update({status:'em_uso'});msg('Retirada registrada.');go('dash')
 }
 async function giveBack(){
  const id=$('#d_t').value,x=open(id),c=$('#d_c').value;if(!x)return msg('Nenhuma retirada aberta para essa ferramenta.',1);
+ if(!admin&&x.personId!==me)return msg('Essa ferramenta está no nome de outra pessoa.',1);
  await db.collection('moves').doc(x.id).update({devolvida:new Date().toISOString(),condicao:c,obsDev:$('#d_o').value});
  await db.collection('tools').doc(id).update({status:c.includes('manutenção')?'manutencao':c.includes('indisp')?'indisponivel':'disponivel'});msg('Devolução registrada.');go('dash')
 }
@@ -157,14 +167,15 @@ async function camUI(){
 }
 function stopCam(){cancelAnimationFrame(raf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 function people(){
- return `<h1>Colaboradores</h1>${admin?`<div class="card"><h2>Novo colaborador</h2><div class="row"><input id="p_n" placeholder="Nome completo"><input id="p_m" placeholder="Matrícula"><input id="p_s" placeholder="Setor"></div><button class="btn" onclick="addP()">Cadastrar</button></div>`:''}
- <div class="card"><div class="sc"><table><tr><th>Nome</th><th>Matrícula</th><th>Setor</th><th>Com ele agora</th><th></th></tr>${P.map(p=>{const w=M.filter(x=>x.personId==p.id&&!x.devolvida);return `<tr><td>${E(p.nome)}${p.demo?' <span class="demo">(demo)</span>':''}${p.ativo===false?' <span class="demo">inativo</span>':''}</td><td>${E(p.matricula)}</td><td>${E(p.setor)}</td><td>${w.map(x=>E(tool(x.toolId).nome)+(late(x)?' ⚠':'')).join(', ')||'—'}</td><td>${admin?`<button class="btn s g" onclick="togP('${p.id}')">${p.ativo===false?'Ativar':'Desativar'}</button>`:''}</td></tr>`}).join('')||'<tr><td colspan=5 class="demo">Nenhum colaborador.</td></tr>'}</table></div></div>`
+ return `<h1>Colaboradores</h1>${admin?`<div class="card"><h2>Novo colaborador</h2><p class="demo">O e-mail precisa ser o mesmo que a pessoa usa para entrar no sistema. É ele que a liga ao cadastro.</p><div class="row"><input id="p_n" placeholder="Nome completo"><input id="p_e" type="email" placeholder="E-mail de login"><input id="p_m" placeholder="Matrícula"><input id="p_s" placeholder="Setor"></div><button class="btn" onclick="addP()">Cadastrar</button></div>`:''}
+ <div class="card"><div class="sc"><table><tr><th>Nome</th><th>E-mail</th><th>Setor</th><th>Com ele agora</th><th></th></tr>${P.map(p=>{const w=M.filter(x=>x.personId==p.id&&!x.devolvida);return `<tr><td>${E(p.nome)}${p.demo?' <span class="demo">(demo)</span>':''}${p.ativo===false?' <span class="demo">inativo</span>':''}</td><td>${p.email?E(p.email):'<span class="demo">sem e-mail</span>'}</td><td>${E(p.setor)}</td><td>${w.map(x=>E(tool(x.toolId).nome)+(late(x)?' ⚠':'')).join(', ')||'—'}</td><td>${admin?`<button class="btn s" onclick="emailP('${p.id}')">E-mail</button> <button class="btn s g" onclick="togP('${p.id}')">${p.ativo===false?'Ativar':'Desativar'}</button>`:''}</td></tr>`}).join('')||'<tr><td colspan=5 class="demo">Nenhum colaborador.</td></tr>'}</table></div></div>`
 }
-async function addP(){const n=$('#p_n').value.trim();if(!n)return msg('Informe o nome.',1);await db.collection('people').doc(uid()).set({nome:n,matricula:$('#p_m').value,setor:$('#p_s').value,ativo:true});msg('Colaborador cadastrado.')}
+async function addP(){const n=$('#p_n').value.trim(),e=$('#p_e').value.trim().toLowerCase();if(!n||!e)return msg('Informe nome e e-mail.',1);if(P.some(p=>p.email==e))return msg('Esse e-mail já está vinculado a outro colaborador.',1);await db.collection('people').doc(uid()).set({nome:n,email:e,matricula:$('#p_m').value,setor:$('#p_s').value,ativo:true});msg('Colaborador cadastrado.')}
+async function emailP(id){const e=(prompt('E-mail de login do colaborador:',person(id).email||'')||'').trim().toLowerCase();if(!e)return;if(P.some(p=>p.id!=id&&p.email==e))return msg('E-mail já vinculado a outro colaborador.',1);await db.collection('people').doc(id).update({email:e});msg('E-mail vinculado.')}
 async function togP(id){const p=person(id);if(p.ativo!==false&&M.some(x=>x.personId==id&&!x.devolvida))return msg('Há ferramentas sob responsabilidade dele.',1);await db.collection('people').doc(id).update({ativo:p.ativo===false})}
-let hf='';
+let hf='';function rh(){$('#m').innerHTML=hist()}
 function hist(){const a=M.filter(x=>!hf||x.toolId==hf).sort((a,b)=>b.saida.localeCompare(a.saida));
- return `<h1>Histórico de movimentações</h1><div class="card"><label>Filtrar por ferramenta</label><select onchange="hf=this.value;draw()"><option value="">Todas</option>${T.map(t=>`<option value="${t.id}" ${hf==t.id?'selected':''}>${E(t.nome)}</option>`).join('')}</select></div><div class="card">${tbl(a)}</div>`}
+ return `<h1>Histórico de movimentações</h1><div class="card"><label>Filtrar por ferramenta</label><select onchange="hf=this.value;rh()"><option value="">Todas</option>${T.map(t=>`<option value="${t.id}" ${hf==t.id?'selected':''}>${E(t.nome)}</option>`).join('')}</select></div><div class="card">${tbl(a)}</div>`}
 async function demo(){
  const tl=[['Furadeira de impacto','Ferramentas elétricas'],['Esmerilhadeira','Ferramentas elétricas'],['Parafusadeira','Ferramentas elétricas'],['Martelete','Ferramentas elétricas'],['Chave de impacto','Ferramentas elétricas'],['Multímetro','Equipamentos de medição'],['Alicate amperímetro','Equipamentos de medição'],['Jogo de chaves','Ferramentas manuais']],ids=[];
  for(let i=0;i<tl.length;i++){const id='demo-t'+i;ids.push(id);await db.collection('tools').doc(id).set({codigo:'GPD-'+String(i+1).padStart(3,'0'),nome:tl[i][0],categoria:tl[i][1],patrimonio:'PAT-'+(100+i),conservacao:'Bom',status:'disponivel',demo:true})}
