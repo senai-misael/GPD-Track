@@ -42,6 +42,9 @@ const fd=d=>d?new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'s
 const nota=id=>{const m=M.filter(m=>m.toolId==id&&m.devolvida&&m.obsDev).sort((a,b)=>b.devolvida.localeCompare(a.devolvida))[0];return m?m.obsDev:''};
 const tool=id=>T.find(t=>t.id==id)||{},person=id=>P.find(p=>p.id==id)||{};
 const open=t=>M.find(x=>x.toolId==t&&!x.devolvida);
+const opens=id=>M.filter(x=>x.toolId==id&&!x.devolvida),qn=x=>+x.quantidade||1;
+const U=t=>{const q=Math.max(1,+t.quantidade||1);let m=+t.qtdManut||0,i=+t.qtdIndisp||0;if(t.quantidade===undefined&&t.qtdManut===undefined&&t.qtdIndisp===undefined){if(t.st0=='manutencao')m=1;if(t.st0=='indisponivel')i=1}const used=opens(t.id).reduce((a,x)=>a+qn(x),0);return{q,m,i,used,av:Math.max(0,q-used-m-i)}};
+const stOf=t=>{const u=U(t);return u.av>0?'disponivel':u.used>0?'em_uso':u.m>0?'manutencao':'indisponivel'};
 const late=x=>x&&!x.devolvida&&new Date(x.prevista)<new Date();
 const days=x=>Math.max(1,Math.floor((Date.now()-new Date(x.prevista))/864e5));
 const tag=(s,l)=>`<span class="tag ${s}">${l||ST[s]}</span>`;
@@ -76,7 +79,7 @@ function draw(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==view));
  if(!db||ready<3&&!T.length&&!P.length&&!M.length&&ready<3)return;
  const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)&&view!='dash'&&$('#m').contains(f)&&view!='x'&&f.id!='q')return;
- const h={dash,tools,move,scan,people,hist,detail}[view]();
+ T.forEach(t=>{if(t.st0===undefined)t.st0=t.status??null;t.status=stOf(t)});const h={dash,tools,move,scan,people,hist,detail}[view]();
  $('#m').innerHTML=flash+h;flash='';if(view=='scan')camUI()
 }
 function dash(){
@@ -94,7 +97,7 @@ function dash(){
  <div class="card"><h2>Últimas movimentações</h2>${tbl(M.slice().sort((a,b)=>b.saida.localeCompare(a.saida)).slice(0,6))}</div>
  ${hasDemo&&admin?'<button class="btn r s" onclick="rmDemo()">Remover dados de demonstração</button>':''}`
 }
-function tbl(a){return `<div class="sc"><table><tr><th>Ferramenta</th><th>Responsável</th><th>Saída</th><th>Previsão</th><th>Devolução</th><th>Situação</th><th>Observações</th></tr>${a.map(x=>`<tr><td>${E(tool(x.toolId).nome)}</td><td>${E(person(x.personId).nome)}</td><td>${fd(x.saida)}</td><td>${fd(x.prevista)}</td><td>${fd(x.devolvida)}</td><td>${x.devolvida?tag('disponivel','Devolvida'):late(x)?tag('atrasada','Atrasada'):tag('em_uso','Em utilização')}</td><td>${x.obs?`<div class="demo">Retirada: ${E(x.obs)}</div>`:''}${x.devolvida?`<div>${E(x.condicao)}${x.obsDev?': '+E(x.obsDev):''}</div>`:''}</td></tr>`).join('')||'<tr><td colspan=7 class="demo">Nenhum registro.</td></tr>'}</table></div>`}
+function tbl(a){return `<div class="sc"><table><tr><th>Ferramenta</th><th>Responsável</th><th>Saída</th><th>Previsão</th><th>Devolução</th><th>Situação</th><th>Observações</th></tr>${a.map(x=>`<tr><td>${E(tool(x.toolId).nome)}${qn(x)>1?' ×'+qn(x):''}</td><td>${E(person(x.personId).nome)}</td><td>${fd(x.saida)}</td><td>${fd(x.prevista)}</td><td>${fd(x.devolvida)}</td><td>${x.devolvida?tag('disponivel','Devolvida'):late(x)?tag('atrasada','Atrasada'):tag('em_uso','Em utilização')}</td><td>${x.obs?`<div class="demo">Retirada: ${E(x.obs)}</div>`:''}${x.devolvida?`<div>${E(x.condicao)}${x.obsDev?': '+E(x.obsDev):''}</div>`:''}</td></tr>`).join('')||'<tr><td colspan=7 class="demo">Nenhum registro.</td></tr>'}</table></div>`}
 let fq='',fs='',fc='',fo='asc';
 const CATS=['Ferramentas elétricas','Ferramentas manuais','Equipamentos de medição','Equipamentos de segurança','Acessórios','Outros'];
 function rf(){$('#m').innerHTML=tools()}
@@ -107,7 +110,7 @@ function tools(){
  <div><label>Situação</label><select onchange="fs=this.value;rf()"><option value="">Todas</option>${Object.entries(ST).map(([k,v])=>op(v,k,fs)).join('')}</select></div>
  <div><label>Ordenar por</label><select onchange="fo=this.value;rf()">${op('Código (crescente)','asc',fo)}${op('Código (decrescente)','desc',fo)}${op('Nome (A-Z)','nome',fo)}</select></div></div>
  ${admin?'<button class="btn" onclick="go(\'detail\',\'new\')">+ Nova ferramenta</button> ':''}<button class="btn g" onclick="print()">Imprimir etiquetas QR (lista filtrada)</button></div>
- <div class="card"><p class="demo">${a.length} de ${T.length} ferramenta(s)</p><div class="sc"><table><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Situação</th><th></th></tr>${a.map(t=>`<tr><td>${E(t.codigo)}</td><td>${E(t.nome)}${t.demo?' <span class="demo">(demo)</span>':''}</td><td>${E(t.categoria)}</td><td>${tag(t.status)}</td><td><button class="btn s" onclick="go('detail','${t.id}')">Abrir</button></td></tr>`).join('')||'<tr><td colspan=5 class="demo">Nenhuma ferramenta.</td></tr>'}</table></div></div>
+ <div class="card"><p class="demo">${a.length} de ${T.length} ferramenta(s)</p><div class="sc"><table><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Situação</th><th>Disp./Total</th><th></th></tr>${a.map(t=>`<tr><td>${E(t.codigo)}</td><td>${E(t.nome)}${t.demo?' <span class="demo">(demo)</span>':''}</td><td>${E(t.categoria)}</td><td>${tag(t.status)}</td><td>${U(t).av}/${U(t).q}</td><td><button class="btn s" onclick="go('detail','${t.id}')">Abrir</button></td></tr>`).join('')||'<tr><td colspan=6 class="demo">Nenhuma ferramenta.</td></tr>'}</table></div></div>
  <div id="labels" style="display:none">${a.map(lab).join('')}</div>`
 }
 function sr(){const p=$('#q').selectionStart;draw2();}
@@ -115,49 +118,55 @@ function draw2(){const q=$('#q');const v=q.value;const m=$('#m');const ae=1;cons
 const lab=t=>`<div class="lab"><b>GPD TRACK</b><br>${qr(t.codigo,3)}<br>${E(t.nome)}<br><small>${E(t.codigo)}</small></div>`;
 function detail(){
  if(sel=='new'||!sel){return `<h1>Nova ferramenta</h1><div class="card">${tform({})}</div>`}
- const t=tool(sel),x=open(t.id),h=M.filter(m=>m.toolId==t.id).sort((a,b)=>b.saida.localeCompare(a.saida));
- return `<h1>${E(t.nome)}</h1><div class="card"><div class="row"><div><p>${tag(t.status)} ${x&&late(x)?tag('atrasada','Atrasada'):''}</p><p><b>Código:</b> ${E(t.codigo)}<br><b>Categoria:</b> ${E(t.categoria)}<br><b>Marca/modelo:</b> ${E(t.marca)} ${E(t.modelo)}<br><b>Patrimônio:</b> ${E(t.patrimonio)}<br><b>Conservação:</b> ${E(t.conservacao)}<br><b>Obs.:</b> ${E(t.obs)}${nota(t.id)?'<br><b>Última obs. de devolução:</b> '+E(nota(t.id)):''}</p>
- ${x?`<p><b>Responsável:</b> ${E(person(x.personId).nome)}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`:''}</div><div style="max-width:170px">${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
- <button class="btn" onclick="go('move','${t.id}')">${t.status=='disponivel'?'Retirar':x?'Devolver':'Ver'}</button> <button class="btn g" onclick="print()">Imprimir etiqueta</button>
+ const t=tool(sel),xs=opens(t.id),u=U(t),h=M.filter(m=>m.toolId==t.id).sort((a,b)=>b.saida.localeCompare(a.saida));
+ return `<h1>${E(t.nome)}</h1><div class="card"><div class="row"><div><p>${tag(t.status)} ${xs.some(late)?tag('atrasada','Atrasada'):''}</p><p><b>Unidades:</b> ${u.q} no total · ${u.av} disponíveis · ${u.used} em uso · ${u.m} em manutenção · ${u.i} indisponíveis</p><p><b>Código:</b> ${E(t.codigo)}<br><b>Categoria:</b> ${E(t.categoria)}<br><b>Marca/modelo:</b> ${E(t.marca)} ${E(t.modelo)}<br><b>Patrimônio:</b> ${E(t.patrimonio)}<br><b>Conservação:</b> ${E(t.conservacao)}<br><b>Obs.:</b> ${E(t.obs)}${nota(t.id)?'<br><b>Última obs. de devolução:</b> '+E(nota(t.id)):''}</p>
+ ${xs.map(x=>`<p><b>Com:</b> ${E(person(x.personId).nome)}${qn(x)>1?' ×'+qn(x):''}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`).join('')}</div><div style="max-width:170px">${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
+ <button class="btn" onclick="go('move','${t.id}')">${u.av>0?'Retirar':xs.length?'Devolver':'Ver'}</button> <button class="btn g" onclick="print()">Imprimir etiqueta</button>
  ${admin?` <button class="btn g" onclick="go('detail','edit')">Editar</button> <button class="btn r" onclick="delT('${t.id}')">Excluir</button>`:''}</div>
  <div class="card"><h2>Histórico</h2>${tbl(h)}</div><div id="labels" style="display:none">${lab(t)}</div>`
 }
-function tform(t){return `<div class="row"><div><label>Código único *</label><input id="f_codigo" value="${E(t.codigo)}"></div><div><label>Nome *</label><input id="f_nome" value="${E(t.nome)}"></div></div>
+function tform(t){const u=t.id?U(t):{q:1,m:0,i:0};return `<div class="row"><div><label>Código único *</label><input id="f_codigo" value="${E(t.codigo)}"></div><div><label>Nome *</label><input id="f_nome" value="${E(t.nome)}"></div></div>
 <div class="row"><div><label>Categoria</label><select id="f_categoria">${['Ferramentas elétricas','Ferramentas manuais','Equipamentos de medição','Equipamentos de segurança','Acessórios','Outros'].map(c=>`<option ${t.categoria==c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Patrimônio</label><input id="f_patrimonio" value="${E(t.patrimonio)}"></div></div>
 <div class="row"><div><label>Marca</label><input id="f_marca" value="${E(t.marca)}"></div><div><label>Modelo</label><input id="f_modelo" value="${E(t.modelo)}"></div></div>
-<div class="row"><div><label>Conservação</label><select id="f_conservacao">${['Ótimo','Bom','Regular','Ruim'].map(c=>`<option ${t.conservacao==c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Situação</label><select id="f_status">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${(t.status||'disponivel')==k?'selected':''}>${v}</option>`).join('')}</select></div></div>
+<div class="row"><div><label>Conservação</label><select id="f_conservacao">${['Ótimo','Bom','Regular','Ruim'].map(c=>`<option ${t.conservacao==c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Quantidade total</label><input id="f_quantidade" type="number" min="1" value="${u.q}"></div></div><div class="row"><div><label>Em manutenção (unid.)</label><input id="f_qtdManut" type="number" min="0" value="${u.m}"></div><div><label>Indisponíveis (unid.)</label><input id="f_qtdIndisp" type="number" min="0" value="${u.i}"></div></div>
 <label>Observações</label><textarea id="f_obs">${E(t.obs)}</textarea><button class="btn big" onclick="saveT('${t.id||''}')">Salvar</button>`}
 async function saveT(id){
- const g=k=>$('#f_'+k).value.trim(),d={};['codigo','nome','categoria','patrimonio','marca','modelo','conservacao','status','obs'].forEach(k=>d[k]=g(k));
+ const g=k=>$('#f_'+k).value.trim(),d={};['codigo','nome','categoria','patrimonio','marca','modelo','conservacao','obs'].forEach(k=>d[k]=g(k));
+ ['quantidade','qtdManut','qtdIndisp'].forEach(k=>d[k]=Math.max(0,parseInt(g(k))||0));d.quantidade=Math.max(1,d.quantidade);
  if(!d.codigo||!d.nome)return msg('Informe código e nome.',1);
  if(T.some(t=>t.codigo==d.codigo&&t.id!=id))return msg('Já existe ferramenta com esse código.',1);
- if(id){const o=open(id);if(o&&d.status!='em_uso')return msg('Ferramenta retirada: registre a devolução antes.',1);await db.collection('tools').doc(id).update(d)}else await db.collection('tools').doc(uid()).set(d);
- msg('Ferramenta salva.');go('tools')
+ const need=(id?opens(id).reduce((a,x)=>a+qn(x),0):0)+d.qtdManut+d.qtdIndisp;
+ if(d.quantidade<need)return msg('A quantidade total não pode ser menor que as unidades em uso, em manutenção e indisponíveis somadas ('+need+').',1);
+ if(id)await db.collection('tools').doc(id).update(d);else await db.collection('tools').doc(uid()).set(d);
+ go('tools');msg('Ferramenta salva.')
 }
-async function delT(id){if(open(id))return msg('Ferramenta em uso não pode ser excluída.',1);if(M.some(m=>m.toolId==id)&&!confirm('Há histórico vinculado. Excluir mesmo assim?'))return;await db.collection('tools').doc(id).delete();go('tools')}
+async function delT(id){if(opens(id).length)return msg('Ferramenta em uso não pode ser excluída.',1);if(M.some(m=>m.toolId==id)&&!confirm('Há histórico vinculado. Excluir mesmo assim?'))return;await db.collection('tools').doc(id).delete();go('tools')}
 const edit0=detail;detail=function(){if(sel=='edit'){const t=window._et||{};return `<h1>Editar</h1><div class="card">${tform(t)}</div>`}return edit0()};
 function move(){
- const t=sel&&tool(sel).id?tool(sel):null,x=t&&open(t.id);
- const opts=(f)=>T.filter(f).map(o=>`<option value="${o.id}" ${t&&t.id==o.id?'selected':''}>${E(o.nome)} (${E(o.codigo)})</option>`).join('');
- return `<h1>Retirar / Devolver</h1>${!admin&&!me?'<div class="msg e">Seu e-mail ainda não está vinculado a um colaborador. Peça ao administrador para cadastrá-lo com o e-mail que você usa para entrar.</div>':''}<div class="row"><div class="card"><h2>Retirada</h2><label>Ferramenta disponível</label><select id="r_t">${opts(o=>o.status=='disponivel')}</select>
+ const t=sel&&tool(sel).id?tool(sel):null;
+ const wt=T.filter(o=>U(o).av>0).map(o=>`<option value="${o.id}" ${t&&t.id==o.id?'selected':''}>${E(o.nome)} (${E(o.codigo)}) — ${U(o).av} disp.</option>`).join('');
+ const rm=M.filter(x=>!x.devolvida&&(admin||x.personId==me)).map(x=>`<option value="${x.id}" ${t&&t.id==x.toolId?'selected':''}>${E(tool(x.toolId).nome)} — ${E(person(x.personId).nome)} — ${qn(x)} un.</option>`).join('');
+ return `<h1>Retirar / Devolver</h1>${!admin&&!me?'<div class="msg e">Seu e-mail ainda não está vinculado a um colaborador. Peça ao administrador para cadastrá-lo com o e-mail que você usa para entrar.</div>':''}<div class="row"><div class="card"><h2>Retirada</h2><label>Ferramenta disponível</label><select id="r_t">${wt}</select><label>Quantidade</label><input id="r_q" type="number" min="1" value="1">
  <label>Colaborador</label><select id="r_p">${P.filter(p=>p.ativo!==false&&(admin||p.id==me)).map(p=>`<option value="${p.id}">${E(p.nome)}</option>`).join('')}</select>
  <label>Local de utilização</label><input id="r_l"><label>Serviço / atividade</label><input id="r_s"><label>Previsão de devolução</label><input id="r_d" type="datetime-local" value="${loc(new Date(Date.now()+864e5))}"><label>Observações</label><input id="r_o">
  <button class="btn big" onclick="withdraw()">Confirmar retirada</button></div>
- <div class="card"><h2>Devolução</h2><label>Ferramenta em utilização</label><select id="d_t">${opts(o=>o.status=='em_uso'&&(admin||open(o.id)?.personId==me))}</select><label>Estado na devolução</label><select id="d_c"><option>Bom</option><option>Com problema → manutenção</option><option>Com problema → indisponível</option></select><label>Observações / danos</label><input id="d_o"><button class="btn big" onclick="giveBack()">Confirmar devolução</button></div></div>`
+ <div class="card"><h2>Devolução</h2><label>Retirada a devolver</label><select id="d_t">${rm}</select><label>Estado na devolução</label><select id="d_c"><option>Bom</option><option>Com problema → manutenção</option><option>Com problema → indisponível</option></select><label>Unidades com problema (se houver)</label><input id="d_n" type="number" min="1" value="1"><label>Observações / danos</label><input id="d_o"><button class="btn big" onclick="giveBack()">Confirmar devolução</button></div></div>`
 }
 async function withdraw(){
- const id=$('#r_t').value,p=$('#r_p').value,pr=$('#r_d').value;
+ const id=$('#r_t').value,p=$('#r_p').value,pr=$('#r_d').value,q=parseInt($('#r_q').value)||0;
  if(!id||!p||!pr)return msg('Escolha ferramenta, colaborador e previsão.',1);
  if(!admin&&p!==me)return msg('Você só pode retirar ferramentas no seu próprio nome.',1);
- if(tool(id).status!='disponivel'||open(id))return msg('Essa ferramenta não está disponível.',1);
- await db.collection('moves').doc(uid()).set({toolId:id,personId:p,local:$('#r_l').value,servico:$('#r_s').value,obs:$('#r_o').value,saida:new Date().toISOString(),prevista:new Date(pr).toISOString(),devolvida:null});
- await db.collection('tools').doc(id).update({status:'em_uso'});msg('Retirada registrada.');go('dash')
+ const av=U(tool(id)).av;if(q<1||q>av)return msg('Quantidade inválida: há '+av+' disponível(is).',1);
+ await db.collection('moves').doc(uid()).set({toolId:id,personId:p,quantidade:q,local:$('#r_l').value,servico:$('#r_s').value,obs:$('#r_o').value,saida:new Date().toISOString(),prevista:new Date(pr).toISOString(),devolvida:null});
+ go('dash');msg('Retirada registrada.')
 }
 async function giveBack(){
- const id=$('#d_t').value,x=open(id),c=$('#d_c').value;if(!x)return msg('Nenhuma retirada aberta para essa ferramenta.',1);
+ const x=M.find(m=>m.id==$('#d_t').value),c=$('#d_c').value;if(!x||x.devolvida)return msg('Nenhuma retirada selecionada.',1);
  if(!admin&&x.personId!==me)return msg('Essa ferramenta está no nome de outra pessoa.',1);
- await db.collection('moves').doc(x.id).update({devolvida:new Date().toISOString(),condicao:c,obsDev:$('#d_o').value});
- await db.collection('tools').doc(id).update({status:c.includes('manutenção')?'manutencao':c.includes('indisp')?'indisponivel':'disponivel'});msg('Devolução registrada.');go('dash')
+ const n=c=='Bom'?0:Math.min(qn(x),Math.max(1,parseInt($('#d_n').value)||1));
+ await db.collection('moves').doc(x.id).update({devolvida:new Date().toISOString(),condicao:c,obsDev:$('#d_o').value,qtdProblema:n});
+ if(n){const t=tool(x.toolId),u=U(t),d={quantidade:u.q,qtdManut:u.m,qtdIndisp:u.i};d[c.includes('manutenção')?'qtdManut':'qtdIndisp']+=n;await db.collection('tools').doc(t.id).update(d)}
+ go('dash');msg('Devolução registrada.')
 }
 function scan(){return `<h1>Escanear QR Code</h1><div class="card"><video id="v" playsinline muted></video><p class="demo" id="cs">Aponte a câmera para a etiqueta.</p><label>Ou digite o código da ferramenta</label><div class="row"><input id="code" placeholder="Ex.: GPD-001"><button class="btn" style="flex:none" onclick="found($('#code').value)">Buscar</button></div></div>`}
 function found(c){c=(c||'').trim();const t=T.find(t=>t.codigo.toLowerCase()==c.toLowerCase());if(!t)return $('#cs')?($('#cs').textContent='Código não encontrado: '+c):0;go('detail',t.id)}
