@@ -31,7 +31,7 @@ video{width:100%;max-width:420px;border-radius:12px;background:#000}.lab{display
 @media print{nav,.np{display:none!important}body{background:#fff}}
 </style></head><body><div class="app">
 <nav><div class="logo">&#9881; <div>GPD TRACK<small>Controle inteligente.</small></div></div>
-<button data-v="dash">Dashboard</button><button data-v="tools">Ferramentas</button><button data-v="move">Retirar / Devolver</button><button data-v="scan">Escanear QR</button><button data-v="people">Colaboradores</button><button data-v="hist">Histórico</button></nav>
+<button data-v="dash">Dashboard</button><button data-v="tools">Ferramentas</button><button data-v="move">Retirar / Devolver</button><button data-v="scan">Escanear QR</button><button data-v="people">Colaboradores</button><button data-v="hist">Histórico</button><button data-v="notif">🔔 Notificações</button><button data-v="maint" class="ad">Manutenções</button><button data-v="rep" class="ad">Relatórios</button><button data-v="aud" class="ad">Auditoria</button><button data-v="cfg" class="ad">Configurações</button></nav>
 <main id="m"><p>Carregando…</p></main></div>
 <script src="config.js"></script>
 <script>
@@ -51,8 +51,8 @@ const tag=(s,l)=>`<span class="tag ${s}">${l||ST[s]}</span>`;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const loc=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,16)};
 function qr(code,sz=4){const q=qrcode(0,'M');q.addData(code);q.make();return q.createSvgTag(sz,0)}
-let uemail='';Object.defineProperty(window,'me',{get:()=>(P.find(p=>p.email&&p.email.toLowerCase()==uemail)||{}).id});
-const sb=supabase.createClient(SUPA_URL,SUPA_KEY),TB=['tools','people','moves'],L={tools:[],people:[],moves:[]},cache={tools:{},people:{},moves:{}};
+let me=null,EM={},MT=[],CFG={prazoHoras:24,alertaHoras:24},UID=null,AUD=null,USR=null;
+const sb=supabase.createClient(SUPA_URL,SUPA_KEY),TB=['tools','people','moves','config'],L={tools:[],people:[],moves:[],emails:[],maint:[],config:[]},cache={tools:{},people:{},moves:{},emails:{},maint:{},config:{}};
 async function load(n){const{data,error}=await sb.from(n).select('id,data');if(error)return;cache[n]={};data.forEach(r=>cache[n][r.id]=r.data);const docs=data.map(r=>({id:r.id,data:()=>r.data}));L[n].forEach(f=>f({docs}))}
 const fail=e=>{if(e){alert('Não foi possível salvar: '+(e.message||e));throw e}};
 db={collection:n=>({
@@ -65,12 +65,12 @@ function loginUI(m){$('#m').innerHTML=`<div class="card" style="max-width:380px;
 async function auth(up){const c={email:$('#em').value.trim(),password:$('#pw').value};const{data,error}=up?await sb.auth.signUp(c):await sb.auth.signInWithPassword(c);if(error)return loginUI(error.message);if(!data.session)return loginUI('Conta criada. Confirme pelo e-mail e entre.');start()}
 async function init(){const{data}=await sb.auth.getSession();data.session?start():loginUI()}
 async function start(){
- const{data:u}=await sb.auth.getUser();const{data:p}=await sb.from('profiles').select('role').eq('id',u.user.id).single();admin=p?.role==='admin';uemail=(u.user.email||'').toLowerCase();
+ const{data:u}=await sb.auth.getUser();const{data:p}=await sb.from('profiles').select('role').eq('id',u.user.id).single();admin=p?.role==='admin';const{data:mp}=await sb.rpc('my_person');me=mp||null;UID=u.user.id;
  if(!document.getElementById('out')){const b=document.createElement('button');b.id='out';b.textContent='Sair';b.onclick=async()=>{await sb.auth.signOut();location.reload()};$('nav').appendChild(b)}
  ready=0;T=[];P=[];M=[];
  const sub=(n,f)=>db.collection(n).onSnapshot(s=>{f(s.docs.map(d=>({id:d.id,...d.data()})));ready++;draw()});
- sub('tools',a=>T=a);sub('people',a=>P=a);sub('moves',a=>M=a);
- TB.forEach(n=>sb.channel('rt-'+n).on('postgres_changes',{event:'*',schema:'public',table:n},()=>load(n)).subscribe());
+ sub('tools',a=>T=a);sub('people',a=>P=a);sub('moves',a=>M=a);if(admin)sub('emails',a=>EM=Object.fromEntries(a.map(x=>[x.id,x.email])));sub('config',a=>{const c=a.find(x=>x.id=='cfg');if(c)CFG={...CFG,...c}});if(admin)sub('maint',a=>MT=a);if(!admin)document.querySelectorAll('nav .ad').forEach(b=>b.remove());
+ TB.concat(admin?['emails','maint']:[]).forEach(n=>sb.channel('rt-'+n).on('postgres_changes',{event:'*',schema:'public',table:n},()=>load(n)).subscribe());
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 function go(v,id){stopCam();view=v;sel=id||null;flash='';draw()}
@@ -79,11 +79,11 @@ function draw(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==view));
  if(!db||ready<3&&!T.length&&!P.length&&!M.length&&ready<3)return;
  const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)&&view!='dash'&&$('#m').contains(f)&&view!='x'&&f.id!='q')return;
- T.forEach(t=>{if(t.st0===undefined)t.st0=t.status??null;t.status=stOf(t)});const h={dash,tools,move,scan,people,hist,detail}[view]();
+ T.forEach(t=>{if(t.st0===undefined)t.st0=t.status??null;t.status=stOf(t)});const nb=document.querySelector('nav [data-v=notif]');if(nb){const n=nCount();nb.textContent='🔔 Notificações'+(n?' ('+n+')':'')}const h={dash,tools,move,scan,people,hist,detail,notif,maint,rep,cfg,aud}[view]();
  $('#m').innerHTML=flash+h;flash='';if(view=='scan')camUI()
 }
 function dash(){
- const n=s=>T.filter(t=>t.status==s).length,lt=M.filter(late),soon=M.filter(x=>!x.devolvida&&!late(x)&&new Date(x.prevista)-Date.now()<864e5);
+ const n=s=>T.filter(t=>t.status==s).length,lt=M.filter(late),soon=M.filter(x=>!x.devolvida&&!late(x)&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5);
  const k=[['Total',T.length,'var(--pri)'],['Disponíveis',n('disponivel'),'var(--ok)'],['Em utilização',n('em_uso'),'var(--use)'],['Manutenção',n('manutencao'),'var(--man)'],['Indisponíveis',n('indisponivel'),'var(--bad)'],['Atrasadas',lt.length,'var(--bad)']];
  const tot=T.length||1;
  const cnt={};M.forEach(x=>cnt[x.toolId]=(cnt[x.toolId]||0)+1);
@@ -92,12 +92,12 @@ function dash(){
  const hasDemo=[...T,...P,...M].some(x=>x.demo);
  return `<h1>Dashboard</h1>${empty}<div class="grid">${k.map(([l,v,c])=>`<div class="card kpi" style="border-left:5px solid ${c}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
  <div class="card"><h2>Ferramentas por situação</h2><div class="bar">${[['disponivel','--ok'],['em_uso','--use'],['manutencao','--man'],['indisponivel','--bad']].map(([s,c])=>`<i style="width:${n(s)/tot*100}%;background:var(${c})"></i>`).join('')}</div></div>
- <div class="card"><h2>Atenção necessária</h2>${lt.map(x=>`<p>${tag('atrasada','Atrasada')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · ${days(x)} dia(s) de atraso</p>`).join('')+soon.map(x=>`<p>${tag('manutencao','Vence em breve')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · até ${fd(x.prevista)}</p>`).join('')+T.filter(t=>t.status=='manutencao'||t.status=='indisponivel').map(t=>`<p>${tag(t.status)} <b>${E(t.nome)}</b>${nota(t.id)?' — “'+E(nota(t.id))+'”':''}</p>`).join('')||'<p class="demo">Nada pendente.</p>'}</div>
- <div class="card"><h2>Mais utilizadas</h2>${top.map(([id,c])=>`<p>${E(tool(id).nome)} — ${c} retirada(s)</p>`).join('')||'<p class="demo">Sem movimentações.</p>'}</div>
- <div class="card"><h2>Últimas movimentações</h2>${tbl(M.slice().sort((a,b)=>b.saida.localeCompare(a.saida)).slice(0,6))}</div>
+ <div class="card"><h2>Atenção necessária</h2>${lt.map(x=>`<p>${tag('atrasada','Atrasada')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · ${days(x)} dia(s) de atraso${x.servico?' · '+E(x.servico):''}</p>`).join('')+soon.map(x=>`<p>${tag('manutencao','Vence em breve')} <b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · até ${fd(x.prevista)}${x.servico?' · '+E(x.servico):''}</p>`).join('')+T.filter(t=>t.status=='manutencao'||t.status=='indisponivel').map(t=>`<p>${tag(t.status)} <b>${E(t.nome)}</b>${nota(t.id)?' — “'+E(nota(t.id))+'”':''}</p>`).join('')||'<p class="demo">Nada pendente.</p>'}</div>
+ ${admin?`<div class="card"><h2>Mais utilizadas</h2>${top.map(([id,c])=>`<p>${E(tool(id).nome)} — ${c} retirada(s)</p>`).join('')||'<p class="demo">Sem movimentações.</p>'}</div>`:''}
+ <div class="card"><h2>Últimas movimentações</h2>${tbl(M.filter(x=>admin||x.personId==me).sort((a,b)=>b.saida.localeCompare(a.saida)).slice(0,6))}</div>
  ${hasDemo&&admin?'<button class="btn r s" onclick="rmDemo()">Remover dados de demonstração</button>':''}`
 }
-function tbl(a){return `<div class="sc"><table><tr><th>Ferramenta</th><th>Responsável</th><th>Saída</th><th>Previsão</th><th>Devolução</th><th>Situação</th><th>Observações</th></tr>${a.map(x=>`<tr><td>${E(tool(x.toolId).nome)}${qn(x)>1?' ×'+qn(x):''}</td><td>${E(person(x.personId).nome)}</td><td>${fd(x.saida)}</td><td>${fd(x.prevista)}</td><td>${fd(x.devolvida)}</td><td>${x.devolvida?tag('disponivel','Devolvida'):late(x)?tag('atrasada','Atrasada'):tag('em_uso','Em utilização')}</td><td>${x.obs?`<div class="demo">Retirada: ${E(x.obs)}</div>`:''}${x.devolvida?`<div>${E(x.condicao)}${x.obsDev?': '+E(x.obsDev):''}</div>`:''}</td></tr>`).join('')||'<tr><td colspan=7 class="demo">Nenhum registro.</td></tr>'}</table></div>`}
+function tbl(a){return `<div class="sc"><table><tr><th>Ferramenta</th><th>Responsável</th><th>Serviço / local</th><th>Saída</th><th>Previsão</th><th>Devolução</th><th>Situação</th><th>Observações</th></tr>${a.map(x=>`<tr><td>${E(tool(x.toolId).nome)}${qn(x)>1?' ×'+qn(x):''}</td><td>${E(person(x.personId).nome)}</td><td>${x.servico?`<b>${E(x.servico)}</b>`:''}${x.local?`<div class="demo">${E(x.local)}</div>`:''}</td><td>${fd(x.saida)}</td><td>${fd(x.prevista)}</td><td>${fd(x.devolvida)}</td><td>${x.devolvida?tag('disponivel','Devolvida'):late(x)?tag('atrasada','Atrasada'):tag('em_uso','Em utilização')}</td><td>${x.obs?`<div class="demo">Retirada: ${E(x.obs)}</div>`:''}${x.devolvida?`<div>${E(x.condicao)}${x.obsDev?': '+E(x.obsDev):''}</div>`:''}</td></tr>`).join('')||'<tr><td colspan=8 class="demo">Nenhum registro.</td></tr>'}</table></div>`}
 let fq='',fs='',fc='',fo='asc';
 const CATS=['Ferramentas elétricas','Ferramentas manuais','Equipamentos de medição','Equipamentos de segurança','Acessórios','Outros'];
 function rf(){$('#m').innerHTML=tools()}
@@ -120,7 +120,7 @@ function detail(){
  if(sel=='new'||!sel){return `<h1>Nova ferramenta</h1><div class="card">${tform({})}</div>`}
  const t=tool(sel),xs=opens(t.id),u=U(t),h=M.filter(m=>m.toolId==t.id).sort((a,b)=>b.saida.localeCompare(a.saida));
  return `<h1>${E(t.nome)}</h1><div class="card"><div class="row"><div><p>${tag(t.status)} ${xs.some(late)?tag('atrasada','Atrasada'):''}</p><p><b>Unidades:</b> ${u.q} no total · ${u.av} disponíveis · ${u.used} em uso · ${u.m} em manutenção · ${u.i} indisponíveis</p><p><b>Código:</b> ${E(t.codigo)}<br><b>Categoria:</b> ${E(t.categoria)}<br><b>Marca/modelo:</b> ${E(t.marca)} ${E(t.modelo)}<br><b>Patrimônio:</b> ${E(t.patrimonio)}<br><b>Conservação:</b> ${E(t.conservacao)}<br><b>Obs.:</b> ${E(t.obs)}${nota(t.id)?'<br><b>Última obs. de devolução:</b> '+E(nota(t.id)):''}</p>
- ${xs.map(x=>`<p><b>Com:</b> ${E(person(x.personId).nome)}${qn(x)>1?' ×'+qn(x):''}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`).join('')}</div><div style="max-width:170px">${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
+ ${xs.map(x=>`<p><b>Com:</b> ${E(person(x.personId).nome)}${qn(x)>1?' ×'+qn(x):''}<br><b>Serviço:</b> ${E(x.servico)}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`).join('')}</div><div style="max-width:170px">${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
  <button class="btn" onclick="go('move','${t.id}')">${u.av>0?'Retirar':xs.length?'Devolver':'Ver'}</button> <button class="btn g" onclick="print()">Imprimir etiqueta</button>
  ${admin?` <button class="btn g" onclick="go('detail','edit')">Editar</button> <button class="btn r" onclick="delT('${t.id}')">Excluir</button>`:''}</div>
  <div class="card"><h2>Histórico</h2>${tbl(h)}</div><div id="labels" style="display:none">${lab(t)}</div>`
@@ -148,7 +148,7 @@ function move(){
  const rm=M.filter(x=>!x.devolvida&&(admin||x.personId==me)).map(x=>`<option value="${x.id}" ${t&&t.id==x.toolId?'selected':''}>${E(tool(x.toolId).nome)} — ${E(person(x.personId).nome)} — ${qn(x)} un.</option>`).join('');
  return `<h1>Retirar / Devolver</h1>${!admin&&!me?'<div class="msg e">Seu e-mail ainda não está vinculado a um colaborador. Peça ao administrador para cadastrá-lo com o e-mail que você usa para entrar.</div>':''}<div class="row"><div class="card"><h2>Retirada</h2><label>Ferramenta disponível</label><select id="r_t">${wt}</select><label>Quantidade</label><input id="r_q" type="number" min="1" value="1">
  <label>Colaborador</label><select id="r_p">${P.filter(p=>p.ativo!==false&&(admin||p.id==me)).map(p=>`<option value="${p.id}">${E(p.nome)}</option>`).join('')}</select>
- <label>Local de utilização</label><input id="r_l"><label>Serviço / atividade</label><input id="r_s"><label>Previsão de devolução</label><input id="r_d" type="datetime-local" value="${loc(new Date(Date.now()+864e5))}"><label>Observações</label><input id="r_o">
+ <label>Local de utilização</label><input id="r_l"><label>Serviço / atividade</label><input id="r_s"><label>Previsão de devolução</label><input id="r_d" type="datetime-local" value="${loc(new Date(Date.now()+CFG.prazoHoras*36e5))}"><label>Observações</label><input id="r_o">
  <button class="btn big" onclick="withdraw()">Confirmar retirada</button></div>
  <div class="card"><h2>Devolução</h2><label>Retirada a devolver</label><select id="d_t">${rm}</select><label>Estado na devolução</label><select id="d_c"><option>Bom</option><option>Com problema → manutenção</option><option>Com problema → indisponível</option></select><label>Unidades com problema (se houver)</label><input id="d_n" type="number" min="1" value="1"><label>Observações / danos</label><input id="d_o"><button class="btn big" onclick="giveBack()">Confirmar devolução</button></div></div>`
 }
@@ -161,11 +161,11 @@ async function withdraw(){
  go('dash');msg('Retirada registrada.')
 }
 async function giveBack(){
- const x=M.find(m=>m.id==$('#d_t').value),c=$('#d_c').value;if(!x||x.devolvida)return msg('Nenhuma retirada selecionada.',1);
+ const x=M.find(m=>m.id==$('#d_t').value),c=$('#d_c').value,ob=$('#d_o').value;if(!x||x.devolvida)return msg('Nenhuma retirada selecionada.',1);
  if(!admin&&x.personId!==me)return msg('Essa ferramenta está no nome de outra pessoa.',1);
  const n=c=='Bom'?0:Math.min(qn(x),Math.max(1,parseInt($('#d_n').value)||1));
  await db.collection('moves').doc(x.id).update({devolvida:new Date().toISOString(),condicao:c,obsDev:$('#d_o').value,qtdProblema:n});
- if(n){const t=tool(x.toolId),u=U(t),d={quantidade:u.q,qtdManut:u.m,qtdIndisp:u.i};d[c.includes('manutenção')?'qtdManut':'qtdIndisp']+=n;await db.collection('tools').doc(t.id).update(d)}
+ if(n){const t=tool(x.toolId),u=U(t),d={quantidade:u.q,qtdManut:u.m,qtdIndisp:u.i};d[c.includes('manutenção')?'qtdManut':'qtdIndisp']+=n;await db.collection('tools').doc(t.id).update(d);if(c.includes('manutenção'))await db.collection('maint').doc(uid()).set({toolId:t.id,qtd:n,tipo:'Corretiva',problema:ob||'Problema na devolução',entrada:new Date().toISOString(),responsavel:'',situacao:'Aguardando manutenção'})}
  go('dash');msg('Devolução registrada.')
 }
 function scan(){return `<h1>Escanear QR Code</h1><div class="card"><video id="v" playsinline muted></video><p class="demo" id="cs">Aponte a câmera para a etiqueta.</p><label>Ou digite o código da ferramenta</label><div class="row"><input id="code" placeholder="Ex.: GPD-001"><button class="btn" style="flex:none" onclick="found($('#code').value)">Buscar</button></div></div>`}
@@ -177,14 +177,14 @@ async function camUI(){
 }
 function stopCam(){cancelAnimationFrame(raf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 function people(){
- return `<h1>Colaboradores</h1>${admin?`<div class="card"><h2>Novo colaborador</h2><p class="demo">O e-mail precisa ser o mesmo que a pessoa usa para entrar no sistema. É ele que a liga ao cadastro.</p><div class="row"><input id="p_n" placeholder="Nome completo"><input id="p_e" type="email" placeholder="E-mail de login"><input id="p_m" placeholder="Matrícula"><input id="p_s" placeholder="Setor"></div><button class="btn" onclick="addP()">Cadastrar</button></div>`:''}
- <div class="card"><div class="sc"><table><tr><th>Nome</th><th>E-mail</th><th>Setor</th><th>Com ele agora</th><th></th></tr>${P.map(p=>{const w=M.filter(x=>x.personId==p.id&&!x.devolvida);return `<tr><td>${E(p.nome)}${p.demo?' <span class="demo">(demo)</span>':''}${p.ativo===false?' <span class="demo">inativo</span>':''}</td><td>${p.email?E(p.email):'<span class="demo">sem e-mail</span>'}</td><td>${E(p.setor)}</td><td>${w.map(x=>E(tool(x.toolId).nome)+(late(x)?' ⚠':'')).join(', ')||'—'}</td><td>${admin?`<button class="btn s" onclick="emailP('${p.id}')">E-mail</button> <button class="btn s g" onclick="togP('${p.id}')">${p.ativo===false?'Ativar':'Desativar'}</button>`:''}</td></tr>`}).join('')||'<tr><td colspan=5 class="demo">Nenhum colaborador.</td></tr>'}</table></div></div>`
+ return `<h1>Colaboradores</h1>${admin?`<div class="card"><h2>Novo colaborador</h2><p class="demo">O e-mail precisa ser o mesmo que a pessoa usa para entrar no sistema. É ele que a liga ao cadastro.</p><div class="row"><input id="p_n" placeholder="Nome completo"><input id="p_e" type="email" placeholder="E-mail de login"><input id="p_m" placeholder="Matrícula"><input id="p_s" placeholder="Setor"></div><button class="btn" onclick="addP()">Cadastrar</button></div>`:'<p class="demo">Você vê o seu cadastro e quem está com ferramentas no momento.</p>'}
+ <div class="card"><div class="sc"><table><tr><th>Nome</th>${admin?'<th>E-mail</th>':''}<th>Setor</th><th>Com ele agora</th>${admin?'<th></th>':''}</tr>${P.map(p=>{const w=M.filter(x=>x.personId==p.id&&!x.devolvida);return `<tr><td>${E(p.nome)}${p.demo?' <span class="demo">(demo)</span>':''}${p.ativo===false?' <span class="demo">inativo</span>':''}</td>${admin?`<td>${EM[p.id]?E(EM[p.id]):'<span class="demo">sem e-mail</span>'}</td>`:''}<td>${E(p.setor)}</td><td>${w.map(x=>E(tool(x.toolId).nome)+(qn(x)>1?' ×'+qn(x):'')+(x.servico?' ('+E(x.servico)+')':'')+(late(x)?' ⚠':'')).join(', ')||'—'}</td>${admin?`<td><button class="btn s" onclick="emailP('${p.id}')">E-mail</button> <button class="btn s g" onclick="togP('${p.id}')">${p.ativo===false?'Ativar':'Desativar'}</button></td>`:''}</tr>`}).join('')||'<tr><td colspan=5 class="demo">Nenhum colaborador.</td></tr>'}</table></div></div>`
 }
-async function addP(){const n=$('#p_n').value.trim(),e=$('#p_e').value.trim().toLowerCase();if(!n||!e)return msg('Informe nome e e-mail.',1);if(P.some(p=>p.email==e))return msg('Esse e-mail já está vinculado a outro colaborador.',1);await db.collection('people').doc(uid()).set({nome:n,email:e,matricula:$('#p_m').value,setor:$('#p_s').value,ativo:true});msg('Colaborador cadastrado.')}
-async function emailP(id){const e=(prompt('E-mail de login do colaborador:',person(id).email||'')||'').trim().toLowerCase();if(!e)return;if(P.some(p=>p.id!=id&&p.email==e))return msg('E-mail já vinculado a outro colaborador.',1);await db.collection('people').doc(id).update({email:e});msg('E-mail vinculado.')}
+async function addP(){const n=$('#p_n').value.trim(),e=$('#p_e').value.trim().toLowerCase();if(!n||!e)return msg('Informe nome e e-mail.',1);if(Object.values(EM).includes(e))return msg('Esse e-mail já está vinculado a outro colaborador.',1);const id=uid();await db.collection('people').doc(id).set({nome:n,matricula:$('#p_m').value,setor:$('#p_s').value,ativo:true});await db.collection('emails').doc(id).set({email:e});msg('Colaborador cadastrado.')}
+async function emailP(id){const e=(prompt('E-mail de login do colaborador:',EM[id]||'')||'').trim().toLowerCase();if(!e)return;if(Object.entries(EM).some(([k,v])=>k!=id&&v==e))return msg('E-mail já vinculado a outro colaborador.',1);await db.collection('emails').doc(id).set({email:e});msg('E-mail vinculado.')}
 async function togP(id){const p=person(id);if(p.ativo!==false&&M.some(x=>x.personId==id&&!x.devolvida))return msg('Há ferramentas sob responsabilidade dele.',1);await db.collection('people').doc(id).update({ativo:p.ativo===false})}
 let hf='';function rh(){$('#m').innerHTML=hist()}
-function hist(){const a=M.filter(x=>!hf||x.toolId==hf).sort((a,b)=>b.saida.localeCompare(a.saida));
+function hist(){const a=M.filter(x=>(admin||x.personId==me)&&(!hf||x.toolId==hf)).sort((a,b)=>b.saida.localeCompare(a.saida));
  return `<h1>Histórico de movimentações</h1><div class="card"><label>Filtrar por ferramenta</label><select onchange="hf=this.value;rh()"><option value="">Todas</option>${T.map(t=>`<option value="${t.id}" ${hf==t.id?'selected':''}>${E(t.nome)}</option>`).join('')}</select></div><div class="card">${tbl(a)}</div>`}
 async function demo(){
  const tl=[['Furadeira de impacto','Ferramentas elétricas'],['Esmerilhadeira','Ferramentas elétricas'],['Parafusadeira','Ferramentas elétricas'],['Martelete','Ferramentas elétricas'],['Chave de impacto','Ferramentas elétricas'],['Multímetro','Equipamentos de medição'],['Alicate amperímetro','Equipamentos de medição'],['Jogo de chaves','Ferramentas manuais']],ids=[];
@@ -196,6 +196,52 @@ async function demo(){
  await db.collection('tools').doc('demo-t3').update({status:'manutencao'});msg('Dados de demonstração carregados.')
 }
 async function rmDemo(){if(!confirm('Excluir todos os registros de demonstração?'))return;for(const [c,a] of [['moves',M],['tools',T],['people',P]])for(const x of a.filter(x=>x.demo))await db.collection(c).doc(x.id).delete();msg('Demonstração removida.')}
-const go0=go;go=function(v,id){if(v=='detail'&&id=='edit'){window._et=tool(sel)}go0(v,id==='edit'?'edit':id)};
+const go0=go;go=function(v,id){if(v=='detail'&&id=='edit'){window._et=tool(sel)}AUD=null;USR=null;go0(v,id==='edit'?'edit':id)};
+
+const nCount=()=>M.filter(x=>!x.devolvida&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5).length+(admin?MT.filter(m=>m.situacao!='Manutenção concluída').length:0);
+function notif(){
+ const lt=M.filter(late),soon=M.filter(x=>!x.devolvida&&!late(x)&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5),pend=admin?MT.filter(m=>m.situacao!='Manutenção concluída'):[],prob=T.filter(t=>U(t).i>0);
+ const li=(c,l,t)=>`<p>${tag(c,l)} ${t}</p>`;
+ return `<h1>Notificações</h1><div class="card">${lt.map(x=>li('atrasada','Atrasada',`<b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · prazo ${fd(x.prevista)} · ${days(x)} dia(s) de atraso`)).join('')+soon.map(x=>li('manutencao','Devolução próxima',`<b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · até ${fd(x.prevista)}`)).join('')+pend.map(m=>li('manutencao','Manutenção pendente',`<b>${E(tool(m.toolId).nome)}</b> — ${E(m.situacao)}`)).join('')+prob.map(t=>li('indisponivel','Com problema',`<b>${E(t.nome)}</b> — ${U(t).i} unid. indisponível(is)`)).join('')||'<p class="demo">Nenhum alerta.</p>'}</div>`
+}
+function maint(){
+ const ms=MT.slice().sort((a,b)=>b.entrada.localeCompare(a.entrada)),fin='Manutenção concluída';
+ return `<h1>Manutenções</h1><div class="card"><h2>Nova manutenção</h2><div class="row"><div><label>Ferramenta</label><select id="mt_t">${T.filter(t=>U(t).av>0).map(t=>`<option value="${t.id}">${E(t.nome)} (${U(t).av} disp.)</option>`).join('')}</select></div><div><label>Unidades</label><input id="mt_q" type="number" min="1" value="1"></div><div><label>Tipo</label><select id="mt_k"><option>Corretiva</option><option>Preventiva</option></select></div></div><label>Descrição do problema</label><input id="mt_p"><label>Responsável pelo serviço</label><input id="mt_r"><button class="btn" onclick="addMt()">Enviar para manutenção</button></div>
+ <div class="card"><div class="sc"><table><tr><th>Ferramenta</th><th>Un.</th><th>Tipo / problema</th><th>Entrada</th><th>Responsável</th><th>Situação</th><th></th></tr>${ms.map(m=>`<tr><td>${E(tool(m.toolId).nome)}</td><td>${m.qtd}</td><td>${E(m.tipo)}<div class="demo">${E(m.problema)}</div></td><td>${fd(m.entrada)}</td><td>${E(m.responsavel)}</td><td>${tag(m.situacao==fin?'disponivel':m.situacao=='Em manutenção'?'manutencao':'indisponivel',m.situacao)}${m.conclusao?'<div class="demo">'+fd(m.conclusao)+' · '+E(m.resultado)+'</div>':''}</td><td>${m.situacao==fin?'':(m.situacao=='Aguardando manutenção'?`<button class="btn s" onclick="stMt('${m.id}')">Iniciar</button> `:'')+`<button class="btn s g" onclick="endMt('${m.id}',0)">Concluir: disponível</button> <button class="btn s r" onclick="endMt('${m.id}',1)">Concluir: indisponível</button>`}</td></tr>`).join('')||'<tr><td colspan=7 class="demo">Nenhuma manutenção.</td></tr>'}</table></div></div>`
+}
+async function addMt(){const id=$('#mt_t').value,q=parseInt($('#mt_q').value)||0,t=tool(id),u=U(t),pb=$('#mt_p').value,k=$('#mt_k').value,r=$('#mt_r').value;if(!id||q<1||q>u.av)return msg('Quantidade inválida (disponíveis: '+u.av+').',1);
+ await db.collection('maint').doc(uid()).set({toolId:id,qtd:q,tipo:k,problema:pb,entrada:new Date().toISOString(),responsavel:r,situacao:'Aguardando manutenção'});
+ await db.collection('tools').doc(id).update({quantidade:u.q,qtdManut:u.m+q,qtdIndisp:u.i});msg('Enviado para manutenção.')}
+async function stMt(id){const m=MT.find(x=>x.id==id),r=prompt('Responsável pelo serviço:',m.responsavel||'');if(r===null)return;await db.collection('maint').doc(id).update({situacao:'Em manutenção',responsavel:r})}
+async function endMt(id,bad){const m=MT.find(x=>x.id==id),t=tool(m.toolId),u=U(t);await db.collection('maint').doc(id).update({situacao:'Manutenção concluída',conclusao:new Date().toISOString(),resultado:bad?'Indisponível':'Disponível'});await db.collection('tools').doc(t.id).update({quantidade:u.q,qtdManut:Math.max(0,u.m-m.qtd),qtdIndisp:u.i+(bad?m.qtd:0)})}
+let RF=new Date(Date.now()-30*864e5).toISOString().slice(0,10),RT=new Date().toISOString().slice(0,10);
+const inP=x=>{const d=x.saida.slice(0,10);return d>=RF&&d<=RT};
+function rr(){$('#m').innerHTML=rep()}
+function rep(){
+ const ms=M.filter(inP),dv=ms.filter(x=>x.devolvida),lt=x=>new Date(x.devolvida||Date.now())>new Date(x.prevista);
+ const top=f=>{const c={};ms.filter(f).forEach(x=>c[x.toolId]=(c[x.toolId]||0)+qn(x));return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([id,n])=>`<p>${E(tool(id).nome)} — ${n}</p>`).join('')||'<p class="demo">Sem dados.</p>'};
+ const avg=dv.length?dv.reduce((a,x)=>a+(new Date(x.devolvida)-new Date(x.saida)),0)/dv.length/36e5:0;
+ const hold=P.map(p=>[p,M.filter(x=>x.personId==p.id&&!x.devolvida)]).filter(a=>a[1].length);
+ const ds=[];for(let d=new Date(RF+'T12:00:00Z');d<=new Date(RT+'T12:00:00Z')&&ds.length<92;d.setUTCDate(d.getUTCDate()+1))ds.push(d.toISOString().slice(0,10));
+ const sum=f=>T.reduce((a,t)=>a+f(U(t)),0);
+ return `<h1>Relatórios</h1><div class="card np"><div class="row"><div><label>De</label><input type="date" value="${RF}" onchange="RF=this.value;rr()"></div><div><label>Até</label><input type="date" value="${RT}" onchange="RT=this.value;rr()"></div></div><button class="btn" onclick="csv()">Exportar CSV (Excel)</button> <button class="btn g" onclick="print()">Imprimir / salvar PDF</button></div>
+ <div class="grid"><div class="card kpi"><b>${ms.length}</b><span>Retiradas</span></div><div class="card kpi"><b>${dv.length}</b><span>Devoluções</span></div><div class="card kpi"><b>${avg.toFixed(1)} h</b><span>Tempo médio de uso</span></div><div class="card kpi"><b>${sum(u=>u.av)}</b><span>Unidades disponíveis</span></div><div class="card kpi"><b>${sum(u=>u.m)}</b><span>Unidades em manutenção</span></div></div>
+ <div class="card"><h2>Retiradas (azul) e devoluções (verde) por dia</h2><div style="display:flex;align-items:flex-end;gap:2px;height:84px">${ds.map(d=>{const r=ms.filter(x=>x.saida.slice(0,10)==d).length,v=dv.filter(x=>x.devolvida.slice(0,10)==d).length;return `<div title="${d}: ${r} ret., ${v} dev." style="flex:1;display:flex;align-items:flex-end;gap:1px"><i style="flex:1;background:var(--use);height:${Math.min(80,r*12)}px"></i><i style="flex:1;background:var(--ok);height:${Math.min(80,v*12)}px"></i></div>`}).join('')}</div></div>
+ <div class="row"><div class="card"><h2>Mais utilizadas</h2>${top(()=>true)}</div><div class="card"><h2>Mais atrasos</h2>${top(lt)}</div><div class="card"><h2>Mais avarias</h2>${top(x=>x.condicao&&x.condicao!='Bom')}</div></div>
+ <div class="card"><h2>Ferramentas sob responsabilidade agora</h2>${hold.map(([p,w])=>`<p><b>${E(p.nome)}</b>: ${w.map(x=>E(tool(x.toolId).nome)+' ×'+qn(x)).join(', ')}</p>`).join('')||'<p class="demo">Nenhuma.</p>'}</div>`
+}
+function csv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Ferramenta','Código','Quantidade','Colaborador','Serviço','Local','Saída','Previsão','Devolução','Condição','Observações']].concat(M.filter(inP).map(x=>{const t=tool(x.toolId);return [t.nome,t.codigo,qn(x),person(x.personId).nome,x.servico,x.local,x.saida,x.prevista,x.devolvida,x.condicao,x.obsDev||x.obs]}));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\n')],{type:'text/csv'}));a.download='movimentacoes-'+RF+'_'+RT+'.csv';a.click()}
+function aud(){
+ if(!AUD){AUD=[];sb.from('auditoria').select('*').order('em',{ascending:false}).limit(100).then(r=>{AUD=r.data||[];draw()})}
+ const nm={tools:'Ferramenta',people:'Colaborador',moves:'Movimentação',emails:'E-mail de colaborador',maint:'Manutenção',config:'Configuração'},op={INSERT:'Criou',UPDATE:'Alterou',DELETE:'Excluiu'};
+ return `<h1>Auditoria</h1><div class="card"><p class="demo">Últimos 100 registros de alteração.</p><div class="sc"><table><tr><th>Quando</th><th>Ação</th><th>Item</th><th>Detalhe</th></tr>${AUD.map(a=>{const d=(a.dados||{}).data||{};return `<tr><td>${fd(a.em)}</td><td>${op[a.operacao]||E(a.operacao)}</td><td>${nm[a.tabela]||E(a.tabela)}</td><td>${E(d.nome||d.codigo||tool(d.toolId).nome||a.registro)}</td></tr>`}).join('')||'<tr><td colspan=4 class="demo">Sem registros.</td></tr>'}</table></div></div>`
+}
+function cfg(){
+ if(!USR){USR=[];sb.from('profiles').select('id,email,role').then(r=>{USR=r.data||[];draw()})}
+ return `<h1>Configurações</h1><div class="card"><h2>Prazos e alertas</h2><div class="row"><div><label>Prazo padrão de devolução (horas)</label><input id="c_p" type="number" min="1" value="${CFG.prazoHoras}"></div><div><label>Antecedência do alerta de devolução (horas)</label><input id="c_a" type="number" min="1" value="${CFG.alertaHoras}"></div></div><button class="btn" onclick="saveCfg()">Salvar</button></div>
+ <div class="card"><h2>Usuários e permissões</h2><div class="sc"><table><tr><th>E-mail</th><th>Perfil</th><th></th></tr>${USR.map(u=>`<tr><td>${E(u.email)}</td><td>${u.role=='admin'?'Administrador':'Colaborador'}</td><td>${u.id==UID?'<span class="demo">você</span>':`<button class="btn s g" onclick="setRole('${u.id}','${u.role=='admin'?'colaborador':'admin'}')">${u.role=='admin'?'Tornar colaborador':'Tornar administrador'}</button>`}</td></tr>`).join('')}</table></div></div>`
+}
+async function saveCfg(){await db.collection('config').doc('cfg').set({prazoHoras:Math.max(1,parseInt($('#c_p').value)||24),alertaHoras:Math.max(1,parseInt($('#c_a').value)||24)});msg('Configurações salvas.')}
+async function setRole(id,role){const{error}=await sb.from('profiles').update({role}).eq('id',id);if(error)return msg(error.message,1);USR=null;draw()}
 init();
 </script></body></html>
