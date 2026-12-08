@@ -26,11 +26,11 @@ label{font-size:13px;color:var(--mut)}.row{display:flex;gap:10px;flex-wrap:wrap}
 .bar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--bd)}.bar i{display:block}
 .msg{padding:10px 12px;border-radius:8px;margin-bottom:12px;background:#dcfce7;color:#14532d}.msg.e{background:#fee2e2;color:#7f1d1d}
 video{width:100%;max-width:420px;border-radius:12px;background:#000}.lab{display:inline-block;border:2px solid #0b2a5b;border-radius:8px;padding:8px;text-align:center;margin:4px;background:#fff;color:#0b2a5b;width:170px}
-.demo{font-size:11px;color:var(--mut)}
+.pr{display:none}.demo{font-size:11px;color:var(--mut)}
 @media(max-width:760px){.app{display:block}nav{width:100%;height:auto;position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px}.logo{display:none}nav button{width:auto;white-space:nowrap;margin:0;padding:9px 12px}main{padding:12px}}
-@media print{nav,.np{display:none!important}body{background:#fff}}
+@media print{.pr{display:block!important;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #0b2a5b;color:#000}nav,.np{display:none!important}body{background:#fff}}
 </style></head><body><div class="app">
-<nav><div class="logo">&#9881; <div>GPD TRACK<small>Controle inteligente.</small></div></div>
+<nav><div class="logo"><svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M16 5a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="#fff"/><circle cx="16" cy="12" r="3" fill="#2563eb"/></svg> <div>GPD TRACK<small>Controle inteligente.</small></div></div>
 <button data-v="dash">Dashboard</button><button data-v="tools">Ferramentas</button><button data-v="move">Retirar / Devolver</button><button data-v="scan">Escanear QR</button><button data-v="people">Colaboradores</button><button data-v="hist">Histórico</button><button data-v="notif">🔔 Notificações</button><button data-v="maint" class="ad">Manutenções</button><button data-v="rep" class="ad">Relatórios</button><button data-v="aud" class="ad">Auditoria</button><button data-v="cfg" class="ad">Configurações</button></nav>
 <main id="m"><p>Carregando…</p></main></div>
 <script src="config.js"></script>
@@ -61,9 +61,10 @@ db={collection:n=>({
   async set(d){fail((await sb.from(n).upsert({id,data:d})).error);load(n)},
   async update(d){fail((await sb.from(n).update({data:{...cache[n][id],...d}}).eq('id',id)).error);load(n)},
   async delete(){fail((await sb.from(n).delete().eq('id',id)).error);load(n)}})})};
-function loginUI(m){$('#m').innerHTML=`<div class="card" style="max-width:380px;margin:40px auto"><div class="logo" style="color:var(--pri)">GPD TRACK</div><p class="demo">Controle inteligente. Ferramentas sempre rastreáveis.</p>${m?`<div class="msg e">${E(m)}</div>`:''}<label>E-mail</label><input id="em" type="email"><label>Senha (mín. 6 caracteres)</label><input id="pw" type="password"><button class="btn big" onclick="auth(0)">Entrar</button><p></p><button class="btn g big" onclick="auth(1)">Criar conta</button></div>`}
+function loginUI(m,ok){$('#m').innerHTML=`<div class="card" style="max-width:380px;margin:40px auto"><div class="logo" style="color:var(--pri)">${LOGO}GPD TRACK</div><p class="demo">Controle inteligente. Ferramentas sempre rastreáveis.</p>${m?`<div class="msg ${ok?'':'e'}">${E(m)}</div>`:''}<label>E-mail</label><input id="em" type="email"><label>Senha (mín. 6 caracteres)</label><input id="pw" type="password"><button class="btn big" onclick="auth(0)">Entrar</button><p></p><button class="btn g big" onclick="auth(1)">Criar conta</button><p></p><button class="btn big" style="background:none;color:var(--pri)" onclick="forgot()">Esqueci minha senha</button></div>`}
 async function auth(up){const c={email:$('#em').value.trim(),password:$('#pw').value};const{data,error}=up?await sb.auth.signUp(c):await sb.auth.signInWithPassword(c);if(error)return loginUI(error.message);if(!data.session)return loginUI('Conta criada. Confirme pelo e-mail e entre.');start()}
-async function init(){const{data}=await sb.auth.getSession();data.session?start():loginUI()}
+let RECOV=false;sb.auth.onAuthStateChange(ev=>{if(ev=='PASSWORD_RECOVERY'){RECOV=true;newPwUI()}});
+async function init(){const{data}=await sb.auth.getSession();if(RECOV)return;data.session?start():loginUI()}
 async function start(){
  const{data:u}=await sb.auth.getUser();const{data:p}=await sb.from('profiles').select('role').eq('id',u.user.id).single();admin=p?.role==='admin';const{data:mp}=await sb.rpc('my_person');me=mp||null;UID=u.user.id;
  if(!document.getElementById('out')){const b=document.createElement('button');b.id='out';b.textContent='Sair';b.onclick=async()=>{await sb.auth.signOut();location.reload()};$('nav').appendChild(b)}
@@ -79,7 +80,7 @@ function draw(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==view));
  if(!db||ready<3&&!T.length&&!P.length&&!M.length&&ready<3)return;
  const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)&&view!='dash'&&$('#m').contains(f)&&view!='x'&&f.id!='q')return;
- T.forEach(t=>{if(t.st0===undefined)t.st0=t.status??null;t.status=stOf(t)});const nb=document.querySelector('nav [data-v=notif]');if(nb){const n=nCount();nb.textContent='🔔 Notificações'+(n?' ('+n+')':'')}const h={dash,tools,move,scan,people,hist,detail,notif,maint,rep,cfg,aud}[view]();
+ T.forEach(t=>{if(t.st0===undefined)t.st0=t.status??null;t.status=stOf(t)});const nb=document.querySelector('nav [data-v=notif]');if(nb){const n=nCount();nb.textContent='🔔 Notificações'+(n?' ('+n+')':'')}const h={dash,tools,move,scan,people,hist,detail,notif,maint,rep,cfg,aud,pdet}[view]();
  $('#m').innerHTML=flash+h;flash='';if(view=='scan')camUI()
 }
 function dash(){
@@ -110,7 +111,7 @@ function tools(){
  <div><label>Situação</label><select onchange="fs=this.value;rf()"><option value="">Todas</option>${Object.entries(ST).map(([k,v])=>op(v,k,fs)).join('')}</select></div>
  <div><label>Ordenar por</label><select onchange="fo=this.value;rf()">${op('Código (crescente)','asc',fo)}${op('Código (decrescente)','desc',fo)}${op('Nome (A-Z)','nome',fo)}</select></div></div>
  ${admin?'<button class="btn" onclick="go(\'detail\',\'new\')">+ Nova ferramenta</button> ':''}<button class="btn g" onclick="print()">Imprimir etiquetas QR (lista filtrada)</button></div>
- <div class="card"><p class="demo">${a.length} de ${T.length} ferramenta(s)</p><div class="sc"><table><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Situação</th><th>Disp./Total</th><th></th></tr>${a.map(t=>`<tr><td>${E(t.codigo)}</td><td>${E(t.nome)}${t.demo?' <span class="demo">(demo)</span>':''}</td><td>${E(t.categoria)}</td><td>${tag(t.status)}</td><td>${U(t).av}/${U(t).q}</td><td><button class="btn s" onclick="go('detail','${t.id}')">Abrir</button></td></tr>`).join('')||'<tr><td colspan=6 class="demo">Nenhuma ferramenta.</td></tr>'}</table></div></div>
+ <div class="card"><p class="demo">${a.length} de ${T.length} ferramenta(s)</p><div class="sc"><table><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Situação</th><th>Disp./Total</th><th></th></tr>${a.map(t=>`<tr><td>${E(t.codigo)}</td><td>${t.foto?`<img src="${E(t.foto)}" style="width:32px;height:32px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px">`:''}${E(t.nome)}${t.demo?' <span class="demo">(demo)</span>':''}</td><td>${E(t.categoria)}</td><td>${tag(t.status)}</td><td>${U(t).av}/${U(t).q}</td><td><button class="btn s" onclick="go('detail','${t.id}')">Abrir</button></td></tr>`).join('')||'<tr><td colspan=6 class="demo">Nenhuma ferramenta.</td></tr>'}</table></div></div>
  <div id="labels" style="display:none">${a.map(lab).join('')}</div>`
 }
 function sr(){const p=$('#q').selectionStart;draw2();}
@@ -120,7 +121,7 @@ function detail(){
  if(sel=='new'||!sel){return `<h1>Nova ferramenta</h1><div class="card">${tform({})}</div>`}
  const t=tool(sel),xs=opens(t.id),u=U(t),h=M.filter(m=>m.toolId==t.id).sort((a,b)=>b.saida.localeCompare(a.saida));
  return `<h1>${E(t.nome)}</h1><div class="card"><div class="row"><div><p>${tag(t.status)} ${xs.some(late)?tag('atrasada','Atrasada'):''}</p><p><b>Unidades:</b> ${u.q} no total · ${u.av} disponíveis · ${u.used} em uso · ${u.m} em manutenção · ${u.i} indisponíveis</p><p><b>Código:</b> ${E(t.codigo)}<br><b>Categoria:</b> ${E(t.categoria)}<br><b>Marca/modelo:</b> ${E(t.marca)} ${E(t.modelo)}<br><b>Patrimônio:</b> ${E(t.patrimonio)}<br><b>Conservação:</b> ${E(t.conservacao)}<br><b>Obs.:</b> ${E(t.obs)}${nota(t.id)?'<br><b>Última obs. de devolução:</b> '+E(nota(t.id)):''}</p>
- ${xs.map(x=>`<p><b>Com:</b> ${E(person(x.personId).nome)}${qn(x)>1?' ×'+qn(x):''}<br><b>Serviço:</b> ${E(x.servico)}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`).join('')}</div><div style="max-width:170px">${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
+ ${xs.map(x=>`<p><b>Com:</b> ${E(person(x.personId).nome)}${qn(x)>1?' ×'+qn(x):''}<br><b>Serviço:</b> ${E(x.servico)}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`).join('')}</div><div style="max-width:170px">${t.foto?`<img src="${E(t.foto)}" style="width:100%;border-radius:10px;margin-bottom:8px">`:''}${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
  <button class="btn" onclick="go('move','${t.id}')">${u.av>0?'Retirar':xs.length?'Devolver':'Ver'}</button> <button class="btn g" onclick="print()">Imprimir etiqueta</button>
  ${admin?` <button class="btn g" onclick="go('detail','edit')">Editar</button> <button class="btn r" onclick="delT('${t.id}')">Excluir</button>`:''}</div>
  <div class="card"><h2>Histórico</h2>${tbl(h)}</div><div id="labels" style="display:none">${lab(t)}</div>`
@@ -129,15 +130,17 @@ function tform(t){const u=t.id?U(t):{q:1,m:0,i:0};return `<div class="row"><div>
 <div class="row"><div><label>Categoria</label><select id="f_categoria">${['Ferramentas elétricas','Ferramentas manuais','Equipamentos de medição','Equipamentos de segurança','Acessórios','Outros'].map(c=>`<option ${t.categoria==c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Patrimônio</label><input id="f_patrimonio" value="${E(t.patrimonio)}"></div></div>
 <div class="row"><div><label>Marca</label><input id="f_marca" value="${E(t.marca)}"></div><div><label>Modelo</label><input id="f_modelo" value="${E(t.modelo)}"></div></div>
 <div class="row"><div><label>Conservação</label><select id="f_conservacao">${['Ótimo','Bom','Regular','Ruim'].map(c=>`<option ${t.conservacao==c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Quantidade total</label><input id="f_quantidade" type="number" min="1" value="${u.q}"></div></div><div class="row"><div><label>Em manutenção (unid.)</label><input id="f_qtdManut" type="number" min="0" value="${u.m}"></div><div><label>Indisponíveis (unid.)</label><input id="f_qtdIndisp" type="number" min="0" value="${u.i}"></div></div>
-<label>Observações</label><textarea id="f_obs">${E(t.obs)}</textarea><button class="btn big" onclick="saveT('${t.id||''}')">Salvar</button>`}
+<label>Foto</label>${t.foto?`<img src="${E(t.foto)}" style="max-width:120px;border-radius:8px;display:block">`:''}<input id="f_foto" type="file" accept="image/*"><label>Observações</label><textarea id="f_obs">${E(t.obs)}</textarea><button class="btn big" onclick="saveT('${t.id||''}')">Salvar</button>`}
 async function saveT(id){
+ const fl=$('#f_foto').files[0],tid=id||uid();
  const g=k=>$('#f_'+k).value.trim(),d={};['codigo','nome','categoria','patrimonio','marca','modelo','conservacao','obs'].forEach(k=>d[k]=g(k));
  ['quantidade','qtdManut','qtdIndisp'].forEach(k=>d[k]=Math.max(0,parseInt(g(k))||0));d.quantidade=Math.max(1,d.quantidade);
  if(!d.codigo||!d.nome)return msg('Informe código e nome.',1);
  if(T.some(t=>t.codigo==d.codigo&&t.id!=id))return msg('Já existe ferramenta com esse código.',1);
  const need=(id?opens(id).reduce((a,x)=>a+qn(x),0):0)+d.qtdManut+d.qtdIndisp;
  if(d.quantidade<need)return msg('A quantidade total não pode ser menor que as unidades em uso, em manutenção e indisponíveis somadas ('+need+').',1);
- if(id)await db.collection('tools').doc(id).update(d);else await db.collection('tools').doc(uid()).set(d);
+ if(fl){const b=await shrink(fl),p=tid+'.jpg',{error}=await sb.storage.from('fotos').upload(p,b,{contentType:'image/jpeg',upsert:true});if(error)return msg('Erro ao enviar a foto: '+error.message,1);d.foto=sb.storage.from('fotos').getPublicUrl(p).data.publicUrl+'?v='+Date.now()}
+ if(id)await db.collection('tools').doc(id).update(d);else await db.collection('tools').doc(tid).set(d);
  go('tools');msg('Ferramenta salva.')
 }
 async function delT(id){if(opens(id).length)return msg('Ferramenta em uso não pode ser excluída.',1);if(M.some(m=>m.toolId==id)&&!confirm('Há histórico vinculado. Excluir mesmo assim?'))return;await db.collection('tools').doc(id).delete();go('tools')}
@@ -178,14 +181,19 @@ async function camUI(){
 function stopCam(){cancelAnimationFrame(raf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 function people(){
  return `<h1>Colaboradores</h1>${admin?`<div class="card"><h2>Novo colaborador</h2><p class="demo">O e-mail precisa ser o mesmo que a pessoa usa para entrar no sistema. É ele que a liga ao cadastro.</p><div class="row"><input id="p_n" placeholder="Nome completo"><input id="p_e" type="email" placeholder="E-mail de login"><input id="p_m" placeholder="Matrícula"><input id="p_s" placeholder="Setor"></div><button class="btn" onclick="addP()">Cadastrar</button></div>`:'<p class="demo">Você vê o seu cadastro e quem está com ferramentas no momento.</p>'}
- <div class="card"><div class="sc"><table><tr><th>Nome</th>${admin?'<th>E-mail</th>':''}<th>Setor</th><th>Com ele agora</th>${admin?'<th></th>':''}</tr>${P.map(p=>{const w=M.filter(x=>x.personId==p.id&&!x.devolvida);return `<tr><td>${E(p.nome)}${p.demo?' <span class="demo">(demo)</span>':''}${p.ativo===false?' <span class="demo">inativo</span>':''}</td>${admin?`<td>${EM[p.id]?E(EM[p.id]):'<span class="demo">sem e-mail</span>'}</td>`:''}<td>${E(p.setor)}</td><td>${w.map(x=>E(tool(x.toolId).nome)+(qn(x)>1?' ×'+qn(x):'')+(x.servico?' ('+E(x.servico)+')':'')+(late(x)?' ⚠':'')).join(', ')||'—'}</td>${admin?`<td><button class="btn s" onclick="emailP('${p.id}')">E-mail</button> <button class="btn s g" onclick="togP('${p.id}')">${p.ativo===false?'Ativar':'Desativar'}</button></td>`:''}</tr>`}).join('')||'<tr><td colspan=5 class="demo">Nenhum colaborador.</td></tr>'}</table></div></div>`
+ <div class="card"><div class="sc"><table><tr><th>Nome</th>${admin?'<th>E-mail</th>':''}<th>Setor</th><th>Com ele agora</th>${admin?'<th></th>':''}</tr>${P.map(p=>{const w=M.filter(x=>x.personId==p.id&&!x.devolvida);return `<tr><td><a href="#" onclick="go('pdet','${p.id}');return false" style="color:var(--pri);font-weight:600">${E(p.nome)}</a>${p.demo?' <span class="demo">(demo)</span>':''}${p.ativo===false?' <span class="demo">inativo</span>':''}</td>${admin?`<td>${EM[p.id]?E(EM[p.id]):'<span class="demo">sem e-mail</span>'}</td>`:''}<td>${E(p.setor)}</td><td>${w.map(x=>E(tool(x.toolId).nome)+(qn(x)>1?' ×'+qn(x):'')+(x.servico?' ('+E(x.servico)+')':'')+(late(x)?' ⚠':'')).join(', ')||'—'}</td>${admin?`<td><button class="btn s" onclick="emailP('${p.id}')">E-mail</button> <button class="btn s g" onclick="togP('${p.id}')">${p.ativo===false?'Ativar':'Desativar'}</button></td>`:''}</tr>`}).join('')||'<tr><td colspan=5 class="demo">Nenhum colaborador.</td></tr>'}</table></div></div>`
 }
 async function addP(){const n=$('#p_n').value.trim(),e=$('#p_e').value.trim().toLowerCase();if(!n||!e)return msg('Informe nome e e-mail.',1);if(Object.values(EM).includes(e))return msg('Esse e-mail já está vinculado a outro colaborador.',1);const id=uid();await db.collection('people').doc(id).set({nome:n,matricula:$('#p_m').value,setor:$('#p_s').value,ativo:true});await db.collection('emails').doc(id).set({email:e});msg('Colaborador cadastrado.')}
 async function emailP(id){const e=(prompt('E-mail de login do colaborador:',EM[id]||'')||'').trim().toLowerCase();if(!e)return;if(Object.entries(EM).some(([k,v])=>k!=id&&v==e))return msg('E-mail já vinculado a outro colaborador.',1);await db.collection('emails').doc(id).set({email:e});msg('E-mail vinculado.')}
 async function togP(id){const p=person(id);if(p.ativo!==false&&M.some(x=>x.personId==id&&!x.devolvida))return msg('Há ferramentas sob responsabilidade dele.',1);await db.collection('people').doc(id).update({ativo:p.ativo===false})}
-let hf='';function rh(){$('#m').innerHTML=hist()}
-function hist(){const a=M.filter(x=>(admin||x.personId==me)&&(!hf||x.toolId==hf)).sort((a,b)=>b.saida.localeCompare(a.saida));
- return `<h1>Histórico de movimentações</h1><div class="card"><label>Filtrar por ferramenta</label><select onchange="hf=this.value;rh()"><option value="">Todas</option>${T.map(t=>`<option value="${t.id}" ${hf==t.id?'selected':''}>${E(t.nome)}</option>`).join('')}</select></div><div class="card">${tbl(a)}</div>`}
+let hf='',hp='',h1='',h2='',hs='';function rh(){$('#m').innerHTML=hist()}
+function hist(){
+ const a=M.filter(x=>(admin||x.personId==me)&&(!hf||x.toolId==hf)&&(!hp||x.personId==hp)&&(!h1||x.saida.slice(0,10)>=h1)&&(!h2||x.saida.slice(0,10)<=h2)&&(!hs||(hs=='aberto'?!x.devolvida:hs=='dev'?!!x.devolvida:late(x)))).sort((a,b)=>b.saida.localeCompare(a.saida));
+ const op=(v,l,c)=>`<option value="${v}" ${c==v?'selected':''}>${l}</option>`;
+ return `<h1>Histórico de movimentações</h1><div class="card np"><div class="row"><div><label>Ferramenta</label><select onchange="hf=this.value;rh()"><option value="">Todas</option>${T.map(t=>op(t.id,E(t.nome),hf)).join('')}</select></div>
+ ${admin?`<div><label>Colaborador</label><select onchange="hp=this.value;rh()"><option value="">Todos</option>${P.map(p=>op(p.id,E(p.nome),hp)).join('')}</select></div>`:''}
+ <div><label>Situação</label><select onchange="hs=this.value;rh()">${op('','Todas',hs)}${op('aberto','Em aberto',hs)}${op('dev','Devolvidas',hs)}${op('atrasada','Atrasadas',hs)}</select></div>
+ <div><label>De</label><input type="date" value="${h1}" onchange="h1=this.value;rh()"></div><div><label>Até</label><input type="date" value="${h2}" onchange="h2=this.value;rh()"></div></div></div><div class="card"><p class="demo">${a.length} registro(s)</p>${tbl(a)}</div>`}
 async function demo(){
  const tl=[['Furadeira de impacto','Ferramentas elétricas'],['Esmerilhadeira','Ferramentas elétricas'],['Parafusadeira','Ferramentas elétricas'],['Martelete','Ferramentas elétricas'],['Chave de impacto','Ferramentas elétricas'],['Multímetro','Equipamentos de medição'],['Alicate amperímetro','Equipamentos de medição'],['Jogo de chaves','Ferramentas manuais']],ids=[];
  for(let i=0;i<tl.length;i++){const id='demo-t'+i;ids.push(id);await db.collection('tools').doc(id).set({codigo:'GPD-'+String(i+1).padStart(3,'0'),nome:tl[i][0],categoria:tl[i][1],patrimonio:'PAT-'+(100+i),conservacao:'Bom',status:'disponivel',demo:true})}
@@ -224,7 +232,8 @@ function rep(){
  const hold=P.map(p=>[p,M.filter(x=>x.personId==p.id&&!x.devolvida)]).filter(a=>a[1].length);
  const ds=[];for(let d=new Date(RF+'T12:00:00Z');d<=new Date(RT+'T12:00:00Z')&&ds.length<92;d.setUTCDate(d.getUTCDate()+1))ds.push(d.toISOString().slice(0,10));
  const sum=f=>T.reduce((a,t)=>a+f(U(t)),0);
- return `<h1>Relatórios</h1><div class="card np"><div class="row"><div><label>De</label><input type="date" value="${RF}" onchange="RF=this.value;rr()"></div><div><label>Até</label><input type="date" value="${RT}" onchange="RT=this.value;rr()"></div></div><button class="btn" onclick="csv()">Exportar CSV (Excel)</button> <button class="btn g" onclick="print()">Imprimir / salvar PDF</button></div>
+ const br=d=>d.split('-').reverse().join('/');
+ return `<h1>Relatórios</h1><div class="pr"><b style="font-size:18px">GPD TRACK — Relatório de movimentações</b><br>Período: ${br(RF)} a ${br(RT)}<br>Emitido em: ${fd(new Date())}</div><div class="card np"><div class="row"><div><label>De</label><input type="date" value="${RF}" onchange="RF=this.value;rr()"></div><div><label>Até</label><input type="date" value="${RT}" onchange="RT=this.value;rr()"></div></div><button class="btn" onclick="csv()">Exportar CSV (Excel)</button> <button class="btn g" onclick="print()">Imprimir / salvar PDF</button></div>
  <div class="grid"><div class="card kpi"><b>${ms.length}</b><span>Retiradas</span></div><div class="card kpi"><b>${dv.length}</b><span>Devoluções</span></div><div class="card kpi"><b>${avg.toFixed(1)} h</b><span>Tempo médio de uso</span></div><div class="card kpi"><b>${sum(u=>u.av)}</b><span>Unidades disponíveis</span></div><div class="card kpi"><b>${sum(u=>u.m)}</b><span>Unidades em manutenção</span></div></div>
  <div class="card"><h2>Retiradas (azul) e devoluções (verde) por dia</h2><div style="display:flex;align-items:flex-end;gap:2px;height:84px">${ds.map(d=>{const r=ms.filter(x=>x.saida.slice(0,10)==d).length,v=dv.filter(x=>x.devolvida.slice(0,10)==d).length;return `<div title="${d}: ${r} ret., ${v} dev." style="flex:1;display:flex;align-items:flex-end;gap:1px"><i style="flex:1;background:var(--use);height:${Math.min(80,r*12)}px"></i><i style="flex:1;background:var(--ok);height:${Math.min(80,v*12)}px"></i></div>`}).join('')}</div></div>
  <div class="row"><div class="card"><h2>Mais utilizadas</h2>${top(()=>true)}</div><div class="card"><h2>Mais atrasos</h2>${top(lt)}</div><div class="card"><h2>Mais avarias</h2>${top(x=>x.condicao&&x.condicao!='Bom')}</div></div>
@@ -243,5 +252,17 @@ function cfg(){
 }
 async function saveCfg(){await db.collection('config').doc('cfg').set({prazoHoras:Math.max(1,parseInt($('#c_p').value)||24),alertaHoras:Math.max(1,parseInt($('#c_a').value)||24)});msg('Configurações salvas.')}
 async function setRole(id,role){const{error}=await sb.from('profiles').update({role}).eq('id',id);if(error)return msg(error.message,1);USR=null;draw()}
+
+const LOGO=`<svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M16 5a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="#fff"/><circle cx="16" cy="12" r="3" fill="#2563eb"/></svg>`;
+function shrink(f){return new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.8)};i.src=URL.createObjectURL(f)})}
+function pdet(){
+ const p=person(sel),mv=M.filter(x=>x.personId==sel).sort((a,b)=>b.saida.localeCompare(a.saida)),op=mv.filter(x=>!x.devolvida);
+ return `<button class="btn s g np" onclick="go('people')">← Colaboradores</button><h1>${E(p.nome)}</h1><div class="card"><p>${E(p.setor)||'—'} · matrícula ${E(p.matricula)||'—'}${admin&&EM[sel]?' · '+E(EM[sel]):''}${p.ativo===false?' · <b>inativo</b>':''}</p></div>
+ <div class="grid"><div class="card kpi"><b>${op.length}</b><span>Retiradas em aberto</span></div><div class="card kpi"><b>${op.filter(late).length}</b><span>Atrasadas</span></div><div class="card kpi"><b>${mv.filter(x=>x.devolvida).length}</b><span>Devoluções</span></div></div>
+ <div class="card"><h2>Sob responsabilidade agora</h2>${tbl(op)}</div><div class="card"><h2>Histórico de retiradas e devoluções</h2>${tbl(mv)}</div>`
+}
+function newPwUI(){$('#m').innerHTML=`<div class="card" style="max-width:380px;margin:40px auto"><h2>Nova senha</h2><label>Nova senha (mín. 6 caracteres)</label><input id="np" type="password"><button class="btn big" onclick="setPw()">Salvar senha</button></div>`}
+async function setPw(){const{error}=await sb.auth.updateUser({password:$('#np').value});if(error)return alert(error.message);location.href=location.pathname}
+async function forgot(){const e=$('#em').value.trim();if(!e)return loginUI('Digite seu e-mail e clique de novo em "Esqueci minha senha".');const{error}=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname});loginUI(error?error.message:'Enviamos um link para redefinir a senha no seu e-mail.',!error)}
 init();
 </script></body></html>
