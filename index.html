@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>GPD TRACK</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <style>
@@ -26,9 +27,9 @@ label{font-size:13px;color:var(--mut)}.row{display:flex;gap:10px;flex-wrap:wrap}
 .bar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--bd)}.bar i{display:block}
 .msg{padding:10px 12px;border-radius:8px;margin-bottom:12px;background:#dcfce7;color:#14532d}.msg.e{background:#fee2e2;color:#7f1d1d}
 video{width:100%;max-width:420px;border-radius:12px;background:#000}.lab{display:inline-block;border:2px solid #0b2a5b;border-radius:8px;padding:8px;text-align:center;margin:4px;background:#fff;color:#0b2a5b;width:170px}
-.pr{display:none}.demo{font-size:11px;color:var(--mut)}
+.lab b{display:block;font-size:13px;margin-bottom:4px}.lab svg{width:130px;height:130px}.lab small{display:block;font-weight:700;font-size:15px;letter-spacing:1px}.lab{break-inside:avoid}.pr{display:none}.demo{font-size:11px;color:var(--mut)}
 @media(max-width:760px){.app{display:block}nav{width:100%;height:auto;position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px}.logo{display:none}nav button{width:auto;white-space:nowrap;margin:0;padding:9px 12px}main{padding:12px}}
-@media print{.pr{display:block!important;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #0b2a5b;color:#000}nav,.np{display:none!important}body{background:#fff}}
+@media print{body.pl #m>:not(#labels){display:none!important}body.pl #labels{display:block!important}.pr{display:block!important;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #0b2a5b;color:#000}nav,.np{display:none!important}body{background:#fff}}
 </style></head><body><div class="app">
 <nav><div class="logo"><svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M16 5a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="#fff"/><circle cx="16" cy="12" r="3" fill="#2563eb"/></svg> <div>GPD TRACK<small>Controle inteligente.</small></div></div>
 <button data-v="dash">Dashboard</button><button data-v="tools">Ferramentas</button><button data-v="move">Retirar / Devolver</button><button data-v="scan">Escanear QR</button><button data-v="people">Colaboradores</button><button data-v="hist">Histórico</button><button data-v="notif">🔔 Notificações</button><button data-v="maint" class="ad">Manutenções</button><button data-v="rep" class="ad">Relatórios</button><button data-v="aud" class="ad">Auditoria</button><button data-v="cfg" class="ad">Configurações</button></nav>
@@ -81,7 +82,7 @@ function draw(){
  if(!db||ready<3&&!T.length&&!P.length&&!M.length&&ready<3)return;
  const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)&&view!='dash'&&$('#m').contains(f)&&view!='x'&&f.id!='q')return;
  T.forEach(t=>{if(t.st0===undefined)t.st0=t.status??null;t.status=stOf(t)});const nb=document.querySelector('nav [data-v=notif]');if(nb){const n=nCount();nb.textContent='🔔 Notificações'+(n?' ('+n+')':'')}const h={dash,tools,move,scan,people,hist,detail,notif,maint,rep,cfg,aud,pdet}[view]();
- $('#m').innerHTML=flash+h;flash='';if(view=='scan')camUI()
+ $('#m').innerHTML=flash+bn()+h;flash='';if(view=='scan')camUI();ntf()
 }
 function dash(){
  const n=s=>T.filter(t=>t.status==s).length,lt=M.filter(late),soon=M.filter(x=>!x.devolvida&&!late(x)&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5);
@@ -110,19 +111,19 @@ function tools(){
  <div><label>Categoria</label><select onchange="fc=this.value;rf()"><option value="">Todas</option>${CATS.map(c=>op(c,c,fc)).join('')}</select></div>
  <div><label>Situação</label><select onchange="fs=this.value;rf()"><option value="">Todas</option>${Object.entries(ST).map(([k,v])=>op(v,k,fs)).join('')}</select></div>
  <div><label>Ordenar por</label><select onchange="fo=this.value;rf()">${op('Código (crescente)','asc',fo)}${op('Código (decrescente)','desc',fo)}${op('Nome (A-Z)','nome',fo)}</select></div></div>
- ${admin?'<button class="btn" onclick="go(\'detail\',\'new\')">+ Nova ferramenta</button> ':''}<button class="btn g" onclick="print()">Imprimir etiquetas QR (lista filtrada)</button></div>
+ ${admin?'<button class="btn" onclick="go(\'detail\',\'new\')">+ Nova ferramenta</button> ':''}<button class="btn g" onclick="printLabels()">Imprimir etiquetas QR (lista filtrada)</button></div>
  <div class="card"><p class="demo">${a.length} de ${T.length} ferramenta(s)</p><div class="sc"><table><tr><th>Código</th><th>Nome</th><th>Categoria</th><th>Situação</th><th>Disp./Total</th><th></th></tr>${a.map(t=>`<tr><td>${E(t.codigo)}</td><td>${t.foto?`<img src="${E(t.foto)}" style="width:32px;height:32px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px">`:''}${E(t.nome)}${t.demo?' <span class="demo">(demo)</span>':''}</td><td>${E(t.categoria)}</td><td>${tag(t.status)}</td><td>${U(t).av}/${U(t).q}</td><td><button class="btn s" onclick="go('detail','${t.id}')">Abrir</button></td></tr>`).join('')||'<tr><td colspan=6 class="demo">Nenhuma ferramenta.</td></tr>'}</table></div></div>
  <div id="labels" style="display:none">${a.map(lab).join('')}</div>`
 }
 function sr(){const p=$('#q').selectionStart;draw2();}
 function draw2(){const q=$('#q');const v=q.value;const m=$('#m');const ae=1;const h=tools();m.innerHTML=h;const n=$('#q');n.focus();n.setSelectionRange(v.length,v.length)}
-const lab=t=>`<div class="lab"><b>GPD TRACK</b><br>${qr(t.codigo,3)}<br>${E(t.nome)}<br><small>${E(t.codigo)}</small></div>`;
+const lab=t=>`<div class="lab"><b>${E(t.nome)}</b>${qr(t.codigo,4)}<small>${E(t.codigo)}</small></div>`;
 function detail(){
  if(sel=='new'||!sel){return `<h1>Nova ferramenta</h1><div class="card">${tform({})}</div>`}
  const t=tool(sel),xs=opens(t.id),u=U(t),h=M.filter(m=>m.toolId==t.id).sort((a,b)=>b.saida.localeCompare(a.saida));
  return `<h1>${E(t.nome)}</h1><div class="card"><div class="row"><div><p>${tag(t.status)} ${xs.some(late)?tag('atrasada','Atrasada'):''}</p><p><b>Unidades:</b> ${u.q} no total · ${u.av} disponíveis · ${u.used} em uso · ${u.m} em manutenção · ${u.i} indisponíveis</p><p><b>Código:</b> ${E(t.codigo)}<br><b>Categoria:</b> ${E(t.categoria)}<br><b>Marca/modelo:</b> ${E(t.marca)} ${E(t.modelo)}<br><b>Patrimônio:</b> ${E(t.patrimonio)}<br><b>Conservação:</b> ${E(t.conservacao)}<br><b>Obs.:</b> ${E(t.obs)}${nota(t.id)?'<br><b>Última obs. de devolução:</b> '+E(nota(t.id)):''}</p>
  ${xs.map(x=>`<p><b>Com:</b> ${E(person(x.personId).nome)}${qn(x)>1?' ×'+qn(x):''}<br><b>Serviço:</b> ${E(x.servico)}<br><b>Local:</b> ${E(x.local)}<br><b>Previsão:</b> ${fd(x.prevista)}</p>`).join('')}</div><div style="max-width:170px">${t.foto?`<img src="${E(t.foto)}" style="width:100%;border-radius:10px;margin-bottom:8px">`:''}${qr(t.codigo,5)}<p class="demo">${E(t.codigo)}</p></div></div>
- <button class="btn" onclick="go('move','${t.id}')">${u.av>0?'Retirar':xs.length?'Devolver':'Ver'}</button> <button class="btn g" onclick="print()">Imprimir etiqueta</button>
+ <button class="btn" onclick="go('move','${t.id}')">${u.av>0?'Retirar':xs.length?'Devolver':'Ver'}</button> <button class="btn g" onclick="printLabels()">Imprimir etiqueta</button>
  ${admin?` <button class="btn g" onclick="go('detail','edit')">Editar</button> <button class="btn r" onclick="delT('${t.id}')">Excluir</button>`:''}</div>
  <div class="card"><h2>Histórico</h2>${tbl(h)}</div><div id="labels" style="display:none">${lab(t)}</div>`
 }
@@ -206,11 +207,11 @@ async function demo(){
 async function rmDemo(){if(!confirm('Excluir todos os registros de demonstração?'))return;for(const [c,a] of [['moves',M],['tools',T],['people',P]])for(const x of a.filter(x=>x.demo))await db.collection(c).doc(x.id).delete();msg('Demonstração removida.')}
 const go0=go;go=function(v,id){if(v=='detail'&&id=='edit'){window._et=tool(sel)}AUD=null;USR=null;go0(v,id==='edit'?'edit':id)};
 
-const nCount=()=>M.filter(x=>!x.devolvida&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5).length+(admin?MT.filter(m=>m.situacao!='Manutenção concluída').length:0);
+const nCount=()=>M.filter(x=>!x.devolvida&&(admin||x.personId==me)&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5).length+(admin?MT.filter(m=>m.situacao!='Manutenção concluída').length:0);
 function notif(){
- const lt=M.filter(late),soon=M.filter(x=>!x.devolvida&&!late(x)&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5),pend=admin?MT.filter(m=>m.situacao!='Manutenção concluída'):[],prob=T.filter(t=>U(t).i>0);
+ const lt=M.filter(x=>late(x)&&(admin||x.personId==me)),soon=M.filter(x=>!x.devolvida&&!late(x)&&(admin||x.personId==me)&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5),pend=admin?MT.filter(m=>m.situacao!='Manutenção concluída'):[],prob=T.filter(t=>U(t).i>0);
  const li=(c,l,t)=>`<p>${tag(c,l)} ${t}</p>`;
- return `<h1>Notificações</h1><div class="card">${lt.map(x=>li('atrasada','Atrasada',`<b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · prazo ${fd(x.prevista)} · ${days(x)} dia(s) de atraso`)).join('')+soon.map(x=>li('manutencao','Devolução próxima',`<b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · até ${fd(x.prevista)}`)).join('')+pend.map(m=>li('manutencao','Manutenção pendente',`<b>${E(tool(m.toolId).nome)}</b> — ${E(m.situacao)}`)).join('')+prob.map(t=>li('indisponivel','Com problema',`<b>${E(t.nome)}</b> — ${U(t).i} unid. indisponível(is)`)).join('')||'<p class="demo">Nenhum alerta.</p>'}</div>`
+ return `<h1>Notificações</h1>${'Notification' in window&&Notification.permission!='granted'?'<div class="card"><p>Receba avisos de devolução no aparelho enquanto o sistema estiver aberto.</p><button class="btn" onclick="askN()">Ativar avisos no aparelho</button></div>':''}<div class="card">${lt.map(x=>li('atrasada','Atrasada',`<b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · prazo ${fd(x.prevista)} · ${days(x)} dia(s) de atraso`)).join('')+soon.map(x=>li('manutencao','Devolução próxima',`<b>${E(tool(x.toolId).nome)}</b> — ${E(person(x.personId).nome)} · até ${fd(x.prevista)}`)).join('')+pend.map(m=>li('manutencao','Manutenção pendente',`<b>${E(tool(m.toolId).nome)}</b> — ${E(m.situacao)}`)).join('')+prob.map(t=>li('indisponivel','Com problema',`<b>${E(t.nome)}</b> — ${U(t).i} unid. indisponível(is)`)).join('')||'<p class="demo">Nenhum alerta.</p>'}</div>`
 }
 function maint(){
  const ms=MT.slice().sort((a,b)=>b.entrada.localeCompare(a.entrada)),fin='Manutenção concluída';
@@ -233,7 +234,7 @@ function rep(){
  const ds=[];for(let d=new Date(RF+'T12:00:00Z');d<=new Date(RT+'T12:00:00Z')&&ds.length<92;d.setUTCDate(d.getUTCDate()+1))ds.push(d.toISOString().slice(0,10));
  const sum=f=>T.reduce((a,t)=>a+f(U(t)),0);
  const br=d=>d.split('-').reverse().join('/');
- return `<h1>Relatórios</h1><div class="pr"><b style="font-size:18px">GPD TRACK — Relatório de movimentações</b><br>Período: ${br(RF)} a ${br(RT)}<br>Emitido em: ${fd(new Date())}</div><div class="card np"><div class="row"><div><label>De</label><input type="date" value="${RF}" onchange="RF=this.value;rr()"></div><div><label>Até</label><input type="date" value="${RT}" onchange="RT=this.value;rr()"></div></div><button class="btn" onclick="csv()">Exportar CSV (Excel)</button> <button class="btn g" onclick="print()">Imprimir / salvar PDF</button></div>
+ return `<h1>Relatórios</h1><div class="pr"><b style="font-size:18px">GPD TRACK — Relatório de movimentações</b><br>Período: ${br(RF)} a ${br(RT)}<br>Emitido em: ${fd(new Date())}</div><div class="card np"><div class="row"><div><label>De</label><input type="date" value="${RF}" onchange="RF=this.value;rr()"></div><div><label>Até</label><input type="date" value="${RT}" onchange="RT=this.value;rr()"></div></div><button class="btn" onclick="csv()">Exportar CSV (Excel)</button> <button class="btn" onclick="pdf()">Baixar PDF</button> <button class="btn g" onclick="print()">Imprimir</button></div>
  <div class="grid"><div class="card kpi"><b>${ms.length}</b><span>Retiradas</span></div><div class="card kpi"><b>${dv.length}</b><span>Devoluções</span></div><div class="card kpi"><b>${avg.toFixed(1)} h</b><span>Tempo médio de uso</span></div><div class="card kpi"><b>${sum(u=>u.av)}</b><span>Unidades disponíveis</span></div><div class="card kpi"><b>${sum(u=>u.m)}</b><span>Unidades em manutenção</span></div></div>
  <div class="card"><h2>Retiradas (azul) e devoluções (verde) por dia</h2><div style="display:flex;align-items:flex-end;gap:2px;height:84px">${ds.map(d=>{const r=ms.filter(x=>x.saida.slice(0,10)==d).length,v=dv.filter(x=>x.devolvida.slice(0,10)==d).length;return `<div title="${d}: ${r} ret., ${v} dev." style="flex:1;display:flex;align-items:flex-end;gap:1px"><i style="flex:1;background:var(--use);height:${Math.min(80,r*12)}px"></i><i style="flex:1;background:var(--ok);height:${Math.min(80,v*12)}px"></i></div>`}).join('')}</div></div>
  <div class="row"><div class="card"><h2>Mais utilizadas</h2>${top(()=>true)}</div><div class="card"><h2>Mais atrasos</h2>${top(lt)}</div><div class="card"><h2>Mais avarias</h2>${top(x=>x.condicao&&x.condicao!='Bom')}</div></div>
@@ -264,5 +265,32 @@ function pdet(){
 function newPwUI(){$('#m').innerHTML=`<div class="card" style="max-width:380px;margin:40px auto"><h2>Nova senha</h2><label>Nova senha (mín. 6 caracteres)</label><input id="np" type="password"><button class="btn big" onclick="setPw()">Salvar senha</button></div>`}
 async function setPw(){const{error}=await sb.auth.updateUser({password:$('#np').value});if(error)return alert(error.message);location.href=location.pathname}
 async function forgot(){const e=$('#em').value.trim();if(!e)return loginUI('Digite seu e-mail e clique de novo em "Esqueci minha senha".');const{error}=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname});loginUI(error?error.message:'Enviamos um link para redefinir a senha no seu e-mail.',!error)}
+
+window.onafterprint=()=>document.body.classList.remove('pl');
+function printLabels(){document.body.classList.add('pl');print()}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const mineAl=x=>!x.devolvida&&(admin||x.personId==me);
+function bn(){if(view=='notif')return '';const l=M.filter(x=>mineAl(x)&&late(x)).length,p=M.filter(x=>mineAl(x)&&!late(x)&&new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5).length;
+ return l||p?`<div class="msg e np" onclick="go('notif')" style="cursor:pointer">⚠ ${l?l+' devolução(ões) atrasada(s)':''}${l&&p?' e ':''}${p?p+' próxima(s) do prazo':''}. Toque para ver.</div>`:''}
+function askN(){Notification.requestPermission().then(()=>draw())}
+function show(t,b){try{new Notification(t,{body:b})}catch(e){navigator.serviceWorker&&navigator.serviceWorker.ready.then(r=>r.showNotification(t,{body:b}))}}
+function ntf(){const n=nCount();document.title=(n?'('+n+') ':'')+'GPD TRACK';if(!('Notification' in window)||Notification.permission!='granted'||!me&&!admin)return;
+ let seen={};try{seen=JSON.parse(localStorage.getItem('gpd_seen')||'{}')}catch(e){}
+ M.filter(mineAl).forEach(x=>{const l=late(x),k=x.id+(l?'L':'S');if((l||new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5)&&!seen[k]){seen[k]=1;show(l?'Devolução atrasada':'Devolução próxima',tool(x.toolId).nome+(admin?' — '+person(x.personId).nome:'')+' · prazo '+fd(x.prevista))}});
+ try{localStorage.setItem('gpd_seen',JSON.stringify(seen))}catch(e){}}
+setInterval(()=>{if(db&&ready>=3)ntf()},6e4);
+function pdf(){
+ const{jsPDF}=window.jspdf,d=new jsPDF(),ms=M.filter(inP),dv=ms.filter(x=>x.devolvida),br=v=>v.split('-').reverse().join('/'),cl=t=>String(t??'').replace(/[\u202f\u00a0]/g,' ');let y=18;
+ const L=(t,z=10,b=0)=>{d.setFont('helvetica',b?'bold':'normal');d.setFontSize(z);d.splitTextToSize(cl(t),182).forEach(r=>{if(y>284){d.addPage();y=16}d.text(r,14,y);y+=z*0.45+2})};
+ const rk=f=>{const c={};ms.filter(f).forEach(x=>c[x.toolId]=(c[x.toolId]||0)+qn(x));return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([id,n])=>tool(id).nome+' - '+n)};
+ const avg=dv.length?dv.reduce((a,x)=>a+(new Date(x.devolvida)-new Date(x.saida)),0)/dv.length/36e5:0,lt=x=>new Date(x.devolvida||Date.now())>new Date(x.prevista);
+ L('GPD TRACK - Relatório de movimentações',16,1);L('Período: '+br(RF)+' a '+br(RT));L('Emitido em: '+fd(new Date()));y+=3;
+ L('Retiradas: '+ms.length+'   Devoluções: '+dv.length+'   Tempo médio de uso: '+avg.toFixed(1)+' h',11,1);y+=2;
+ [['Mais utilizadas',rk(()=>true)],['Mais atrasos',rk(lt)],['Mais avarias',rk(x=>x.condicao&&x.condicao!='Bom')]].forEach(([t,a])=>{L(t,11,1);L(a.length?a.join('\n'):'Sem dados.');y+=1});
+ L('Sob responsabilidade agora',11,1);const h=P.map(p=>[p,M.filter(x=>x.personId==p.id&&!x.devolvida)]).filter(a=>a[1].length);L(h.length?h.map(([p,w])=>p.nome+': '+w.map(x=>tool(x.toolId).nome+' x'+qn(x)).join(', ')).join('\n'):'Nenhuma.');y+=2;
+ L('Movimentações do período',11,1);
+ ms.sort((a,b)=>a.saida.localeCompare(b.saida)).forEach(x=>L(fd(x.saida)+' | '+tool(x.toolId).nome+(qn(x)>1?' x'+qn(x):'')+' | '+person(x.personId).nome+(x.servico?' | '+x.servico:'')+' | '+(x.devolvida?'Devolvida '+fd(x.devolvida)+(x.condicao&&x.condicao!='Bom'?' ('+x.condicao+')':''):'Em aberto, previsão '+fd(x.prevista)),9));
+ d.save('relatorio-'+RF+'_'+RT+'.pdf')
+}
 init();
 </script></body></html>
