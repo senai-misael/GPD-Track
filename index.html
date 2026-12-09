@@ -237,7 +237,7 @@ function rep(){
  const br=d=>d.split('-').reverse().join('/');
  return `<h1>Relatórios</h1><div class="pr">${LOGO} <b style="font-size:18px;vertical-align:top">GPD TRACK — Relatório de movimentações</b><br>Período: ${br(RF)} a ${br(RT)}<br>Emitido em: ${fd(new Date())}</div><div class="card np"><div class="row"><div><label>De</label><input type="date" value="${RF}" onchange="RF=this.value;rr()"></div><div><label>Até</label><input type="date" value="${RT}" onchange="RT=this.value;rr()"></div></div><button class="btn" onclick="csv()">Exportar CSV (Excel)</button> <button class="btn" onclick="pdf()">Baixar PDF</button> <button class="btn g" onclick="print()">Imprimir</button></div>
  <div class="grid"><div class="card kpi"><b>${ms.length}</b><span>Retiradas</span></div><div class="card kpi"><b>${dv.length}</b><span>Devoluções</span></div><div class="card kpi"><b>${avg.toFixed(1)} h</b><span>Tempo médio de uso</span></div><div class="card kpi"><b>${sum(u=>u.av)}</b><span>Unidades disponíveis</span></div><div class="card kpi"><b>${sum(u=>u.m)}</b><span>Unidades em manutenção</span></div></div>
- <div class="card"><h2>Retiradas (azul) e devoluções (verde) por dia</h2><div style="display:flex;align-items:flex-end;gap:2px;height:84px">${ds.map(d=>{const r=ms.filter(x=>x.saida.slice(0,10)==d).length,v=dv.filter(x=>x.devolvida.slice(0,10)==d).length;return `<div title="${d}: ${r} ret., ${v} dev." style="flex:1;display:flex;align-items:flex-end;gap:1px"><i style="flex:1;background:var(--use);height:${Math.min(80,r*12)}px"></i><i style="flex:1;background:var(--ok);height:${Math.min(80,v*12)}px"></i></div>`}).join('')}</div></div>
+ ${chart(ds,ms,dv)}
  <div class="row"><div class="card"><h2>Mais utilizadas</h2>${top(()=>true)}</div><div class="card"><h2>Mais atrasos</h2>${top(lt)}</div><div class="card"><h2>Mais avarias</h2>${top(x=>x.condicao&&x.condicao!='Bom')}</div></div>
  <div class="card"><h2>Ferramentas sob responsabilidade agora</h2>${hold.map(([p,w])=>`<p><b>${E(p.nome)}</b>: ${w.map(x=>E(tool(x.toolId).nome)+' ×'+qn(x)).join(', ')}</p>`).join('')||'<p class="demo">Nenhuma.</p>'}</div>`
 }
@@ -280,11 +280,16 @@ function ntf(){const n=nCount();document.title=(n?'('+n+') ':'')+'GPD TRACK';if(
  M.filter(mineAl).forEach(x=>{const l=late(x),k=x.id+(l?'L':'S');if((l||new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5)&&!seen[k]){seen[k]=1;show(l?'Devolução atrasada':'Devolução próxima',tool(x.toolId).nome+(admin?' — '+person(x.personId).nome:'')+' · prazo '+fd(x.prevista))}});
  try{localStorage.setItem('gpd_seen',JSON.stringify(seen))}catch(e){}}
 setInterval(()=>{if(db&&ready>=3)ntf()},6e4);
+function chart(ds,ms,dv){
+ const R=ds.map(d=>ms.filter(x=>x.saida.slice(0,10)==d).length),V=ds.map(d=>dv.filter(x=>x.devolvida.slice(0,10)==d).length),mx=Math.max(1,...R,...V),st=ds.length>10?Math.ceil(ds.length/10):1,w=ds.length*22;
+ const bar=(n,c)=>`<div style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:10px;line-height:12px"><span>${ds.length>31?'':n||''}</span><i style="display:block;width:100%;background:${c};height:${n/mx*70}px"></i></div>`;
+ return `<div class="card"><h2>Retiradas e devoluções por dia</h2><p class="demo"><span style="color:var(--use)">■</span> Retiradas (${ms.length}) &nbsp; <span style="color:var(--ok)">■</span> Devoluções (${dv.length}) &nbsp; · &nbsp; maior dia: ${mx}</p><div class="sc"><div style="display:flex;gap:4px;min-width:${w}px;border-bottom:1px solid var(--bd)">${ds.map((d,i)=>`<div style="flex:1;height:86px;display:flex;gap:1px">${bar(R[i],'var(--use)')}${bar(V[i],'var(--ok)')}</div>`).join('')}</div><div style="display:flex;gap:4px;min-width:${w}px">${ds.map((d,i)=>`<div style="flex:1;font-size:10px;color:var(--mut);text-align:center;white-space:nowrap;height:16px">${i%st==0?d.slice(8)+'/'+d.slice(5,7):''}</div>`).join('')}</div></div></div>`
+}
 let AUDU={};
 const whoA=u=>{const e=AUDU[u];if(!e)return '—';const p=P.find(p=>EM[p.id]==e);return p?p.nome:e};
 async function pdf(){
  const box=document.createElement('div');box.style.cssText='position:fixed;left:-9999px;top:0;width:760px;padding:16px;background:#fff;color:#10203a;color-scheme:light;--bg:#fff;--card:#fff;--tx:#10203a;--mut:#64708a;--bd:#dbe1ec;--pri:#0b2a5b;font:15px/1.45 system-ui,sans-serif';
- box.innerHTML=rep();box.querySelectorAll('.np').forEach(e=>e.remove());box.querySelectorAll('.pr').forEach(e=>{e.style.cssText='display:block;margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #0b2a5b'});document.body.appendChild(box);
+ box.innerHTML=rep();box.querySelectorAll('.np').forEach(e=>e.remove());box.querySelectorAll('.sc>div').forEach(e=>e.style.minWidth='0');box.querySelectorAll('.pr').forEach(e=>{e.style.cssText='display:block;margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #0b2a5b'});document.body.appendChild(box);
  const c=await html2canvas(box,{scale:2,backgroundColor:'#ffffff'});box.remove();
  const{jsPDF}=window.jspdf,d=new jsPDF('p','mm','a4'),pw=190,pxp=Math.floor(c.width*277/pw);
  for(let y=0,i=0;y<c.height;y+=pxp,i++){const p=document.createElement('canvas');p.width=c.width;p.height=Math.min(pxp,c.height-y);p.getContext('2d').drawImage(c,0,y,c.width,p.height,0,0,c.width,p.height);if(i)d.addPage();d.addImage(p.toDataURL('image/jpeg',.92),'JPEG',10,10,pw,p.height*pw/c.width)}
