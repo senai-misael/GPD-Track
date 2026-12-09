@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>GPD TRACK</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
@@ -31,7 +32,7 @@ video{width:100%;max-width:420px;border-radius:12px;background:#000}.lab{display
 @media(max-width:760px){.app{display:block}nav{width:100%;height:auto;position:sticky;top:0;z-index:5;display:flex;gap:4px;overflow-x:auto;padding:8px}.logo{display:none}nav button{width:auto;white-space:nowrap;margin:0;padding:9px 12px}main{padding:12px}}
 @media print{body.pl #m>:not(#labels){display:none!important}body.pl #labels{display:block!important}.pr{display:block!important;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #0b2a5b;color:#000}nav,.np{display:none!important}body{background:#fff}}
 </style></head><body><div class="app">
-<nav><div class="logo"><svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M16 5a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="#fff"/><circle cx="16" cy="12" r="3" fill="#2563eb"/></svg> <div>GPD TRACK<small>Controle inteligente.</small></div></div>
+<nav><div class="logo"><svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><g transform="rotate(45 16 16)"><path d="M10 3.5h4.2V9h3.6V3.5H22V12a6 6 0 0 1-12 0z" fill="#fff"/><rect x="14" y="16" width="4" height="13" rx="2" fill="#fff"/></g></svg> <div>GPD TRACK<small>Controle inteligente de ferramentas</small></div></div>
 <button data-v="dash">Dashboard</button><button data-v="tools">Ferramentas</button><button data-v="move">Retirar / Devolver</button><button data-v="scan">Escanear QR</button><button data-v="people">Colaboradores</button><button data-v="hist">Histórico</button><button data-v="notif">🔔 Notificações</button><button data-v="maint" class="ad">Manutenções</button><button data-v="rep" class="ad">Relatórios</button><button data-v="aud" class="ad">Auditoria</button><button data-v="cfg" class="ad">Configurações</button></nav>
 <main id="m"><p>Carregando…</p></main></div>
 <script src="config.js"></script>
@@ -62,7 +63,7 @@ db={collection:n=>({
   async set(d){fail((await sb.from(n).upsert({id,data:d})).error);load(n)},
   async update(d){fail((await sb.from(n).update({data:{...cache[n][id],...d}}).eq('id',id)).error);load(n)},
   async delete(){fail((await sb.from(n).delete().eq('id',id)).error);load(n)}})})};
-function loginUI(m,ok){$('#m').innerHTML=`<div class="card" style="max-width:380px;margin:40px auto"><div class="logo" style="color:var(--pri)">${LOGO}GPD TRACK</div><p class="demo">Controle inteligente. Ferramentas sempre rastreáveis.</p>${m?`<div class="msg ${ok?'':'e'}">${E(m)}</div>`:''}<label>E-mail</label><input id="em" type="email"><label>Senha (mín. 6 caracteres)</label><input id="pw" type="password"><button class="btn big" onclick="auth(0)">Entrar</button><p></p><button class="btn g big" onclick="auth(1)">Criar conta</button><p></p><button class="btn big" style="background:none;color:var(--pri)" onclick="forgot()">Esqueci minha senha</button></div>`}
+function loginUI(m,ok){$('#m').innerHTML=`<div class="card" style="max-width:380px;margin:40px auto"><div class="logo" style="color:var(--pri)">${LOGO}GPD TRACK</div><p class="demo">Controle inteligente de ferramentas</p>${m?`<div class="msg ${ok?'':'e'}">${E(m)}</div>`:''}<label>E-mail</label><input id="em" type="email"><label>Senha (mín. 6 caracteres)</label><input id="pw" type="password"><button class="btn big" onclick="auth(0)">Entrar</button><p></p><button class="btn g big" onclick="auth(1)">Criar conta</button><p></p><button class="btn big" style="background:none;color:var(--pri)" onclick="forgot()">Esqueci minha senha</button></div>`}
 async function auth(up){const c={email:$('#em').value.trim(),password:$('#pw').value};const{data,error}=up?await sb.auth.signUp(c):await sb.auth.signInWithPassword(c);if(error)return loginUI(error.message);if(!data.session)return loginUI('Conta criada. Confirme pelo e-mail e entre.');start()}
 let RECOV=false;sb.auth.onAuthStateChange(ev=>{if(ev=='PASSWORD_RECOVERY'){RECOV=true;newPwUI()}});
 async function init(){const{data}=await sb.auth.getSession();if(RECOV)return;data.session?start():loginUI()}
@@ -234,7 +235,7 @@ function rep(){
  const ds=[];for(let d=new Date(RF+'T12:00:00Z');d<=new Date(RT+'T12:00:00Z')&&ds.length<92;d.setUTCDate(d.getUTCDate()+1))ds.push(d.toISOString().slice(0,10));
  const sum=f=>T.reduce((a,t)=>a+f(U(t)),0);
  const br=d=>d.split('-').reverse().join('/');
- return `<h1>Relatórios</h1><div class="pr"><b style="font-size:18px">GPD TRACK — Relatório de movimentações</b><br>Período: ${br(RF)} a ${br(RT)}<br>Emitido em: ${fd(new Date())}</div><div class="card np"><div class="row"><div><label>De</label><input type="date" value="${RF}" onchange="RF=this.value;rr()"></div><div><label>Até</label><input type="date" value="${RT}" onchange="RT=this.value;rr()"></div></div><button class="btn" onclick="csv()">Exportar CSV (Excel)</button> <button class="btn" onclick="pdf()">Baixar PDF</button> <button class="btn g" onclick="print()">Imprimir</button></div>
+ return `<h1>Relatórios</h1><div class="pr">${LOGO} <b style="font-size:18px;vertical-align:top">GPD TRACK — Relatório de movimentações</b><br>Período: ${br(RF)} a ${br(RT)}<br>Emitido em: ${fd(new Date())}</div><div class="card np"><div class="row"><div><label>De</label><input type="date" value="${RF}" onchange="RF=this.value;rr()"></div><div><label>Até</label><input type="date" value="${RT}" onchange="RT=this.value;rr()"></div></div><button class="btn" onclick="csv()">Exportar CSV (Excel)</button> <button class="btn" onclick="pdf()">Baixar PDF</button> <button class="btn g" onclick="print()">Imprimir</button></div>
  <div class="grid"><div class="card kpi"><b>${ms.length}</b><span>Retiradas</span></div><div class="card kpi"><b>${dv.length}</b><span>Devoluções</span></div><div class="card kpi"><b>${avg.toFixed(1)} h</b><span>Tempo médio de uso</span></div><div class="card kpi"><b>${sum(u=>u.av)}</b><span>Unidades disponíveis</span></div><div class="card kpi"><b>${sum(u=>u.m)}</b><span>Unidades em manutenção</span></div></div>
  <div class="card"><h2>Retiradas (azul) e devoluções (verde) por dia</h2><div style="display:flex;align-items:flex-end;gap:2px;height:84px">${ds.map(d=>{const r=ms.filter(x=>x.saida.slice(0,10)==d).length,v=dv.filter(x=>x.devolvida.slice(0,10)==d).length;return `<div title="${d}: ${r} ret., ${v} dev." style="flex:1;display:flex;align-items:flex-end;gap:1px"><i style="flex:1;background:var(--use);height:${Math.min(80,r*12)}px"></i><i style="flex:1;background:var(--ok);height:${Math.min(80,v*12)}px"></i></div>`}).join('')}</div></div>
  <div class="row"><div class="card"><h2>Mais utilizadas</h2>${top(()=>true)}</div><div class="card"><h2>Mais atrasos</h2>${top(lt)}</div><div class="card"><h2>Mais avarias</h2>${top(x=>x.condicao&&x.condicao!='Bom')}</div></div>
@@ -242,9 +243,9 @@ function rep(){
 }
 function csv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Ferramenta','Código','Quantidade','Colaborador','Serviço','Local','Saída','Previsão','Devolução','Condição','Observações']].concat(M.filter(inP).map(x=>{const t=tool(x.toolId);return [t.nome,t.codigo,qn(x),person(x.personId).nome,x.servico,x.local,x.saida,x.prevista,x.devolvida,x.condicao,x.obsDev||x.obs]}));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\n')],{type:'text/csv'}));a.download='movimentacoes-'+RF+'_'+RT+'.csv';a.click()}
 function aud(){
- if(!AUD){AUD=[];sb.from('auditoria').select('*').order('em',{ascending:false}).limit(100).then(r=>{AUD=r.data||[];draw()})}
+ if(!AUD){AUD=[];Promise.all([sb.from('auditoria').select('*').order('em',{ascending:false}).limit(100),sb.from('profiles').select('id,email')]).then(([r,u])=>{AUDU=Object.fromEntries((u.data||[]).map(x=>[x.id,x.email]));AUD=r.data||[];draw()})}
  const nm={tools:'Ferramenta',people:'Colaborador',moves:'Movimentação',emails:'E-mail de colaborador',maint:'Manutenção',config:'Configuração'},op={INSERT:'Criou',UPDATE:'Alterou',DELETE:'Excluiu'};
- return `<h1>Auditoria</h1><div class="card"><p class="demo">Últimos 100 registros de alteração.</p><div class="sc"><table><tr><th>Quando</th><th>Ação</th><th>Item</th><th>Detalhe</th></tr>${AUD.map(a=>{const d=(a.dados||{}).data||{};return `<tr><td>${fd(a.em)}</td><td>${op[a.operacao]||E(a.operacao)}</td><td>${nm[a.tabela]||E(a.tabela)}</td><td>${E(d.nome||d.codigo||tool(d.toolId).nome||a.registro)}</td></tr>`}).join('')||'<tr><td colspan=4 class="demo">Sem registros.</td></tr>'}</table></div></div>`
+ return `<h1>Auditoria</h1><div class="card"><p class="demo">Últimos 100 registros de alteração.</p><div class="sc"><table><tr><th>Quando</th><th>Ação</th><th>Item</th><th>Detalhe</th><th>Quem fez</th></tr>${AUD.map(a=>{const d=(a.dados||{}).data||{};return `<tr><td>${fd(a.em)}</td><td>${op[a.operacao]||E(a.operacao)}</td><td>${nm[a.tabela]||E(a.tabela)}</td><td>${E(d.nome||d.codigo||tool(d.toolId).nome||a.registro)}</td><td>${E(whoA(a.usuario))}</td></tr>`}).join('')||'<tr><td colspan=5 class="demo">Sem registros.</td></tr>'}</table></div></div>`
 }
 function cfg(){
  if(!USR){USR=[];sb.from('profiles').select('id,email,role').then(r=>{USR=r.data||[];draw()})}
@@ -254,7 +255,7 @@ function cfg(){
 async function saveCfg(){await db.collection('config').doc('cfg').set({prazoHoras:Math.max(1,parseInt($('#c_p').value)||24),alertaHoras:Math.max(1,parseInt($('#c_a').value)||24)});msg('Configurações salvas.')}
 async function setRole(id,role){const{error}=await sb.from('profiles').update({role}).eq('id',id);if(error)return msg(error.message,1);USR=null;draw()}
 
-const LOGO=`<svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M16 5a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="#fff"/><circle cx="16" cy="12" r="3" fill="#2563eb"/></svg>`;
+const LOGO=`<svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><g transform="rotate(45 16 16)"><path d="M10 3.5h4.2V9h3.6V3.5H22V12a6 6 0 0 1-12 0z" fill="#fff"/><rect x="14" y="16" width="4" height="13" rx="2" fill="#fff"/></g></svg>`;
 function shrink(f){return new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.8)};i.src=URL.createObjectURL(f)})}
 function pdet(){
  const p=person(sel),mv=M.filter(x=>x.personId==sel).sort((a,b)=>b.saida.localeCompare(a.saida)),op=mv.filter(x=>!x.devolvida);
@@ -279,17 +280,14 @@ function ntf(){const n=nCount();document.title=(n?'('+n+') ':'')+'GPD TRACK';if(
  M.filter(mineAl).forEach(x=>{const l=late(x),k=x.id+(l?'L':'S');if((l||new Date(x.prevista)-Date.now()<CFG.alertaHoras*36e5)&&!seen[k]){seen[k]=1;show(l?'Devolução atrasada':'Devolução próxima',tool(x.toolId).nome+(admin?' — '+person(x.personId).nome:'')+' · prazo '+fd(x.prevista))}});
  try{localStorage.setItem('gpd_seen',JSON.stringify(seen))}catch(e){}}
 setInterval(()=>{if(db&&ready>=3)ntf()},6e4);
-function pdf(){
- const{jsPDF}=window.jspdf,d=new jsPDF(),ms=M.filter(inP),dv=ms.filter(x=>x.devolvida),br=v=>v.split('-').reverse().join('/'),cl=t=>String(t??'').replace(/[\u202f\u00a0]/g,' ');let y=18;
- const L=(t,z=10,b=0)=>{d.setFont('helvetica',b?'bold':'normal');d.setFontSize(z);d.splitTextToSize(cl(t),182).forEach(r=>{if(y>284){d.addPage();y=16}d.text(r,14,y);y+=z*0.45+2})};
- const rk=f=>{const c={};ms.filter(f).forEach(x=>c[x.toolId]=(c[x.toolId]||0)+qn(x));return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([id,n])=>tool(id).nome+' - '+n)};
- const avg=dv.length?dv.reduce((a,x)=>a+(new Date(x.devolvida)-new Date(x.saida)),0)/dv.length/36e5:0,lt=x=>new Date(x.devolvida||Date.now())>new Date(x.prevista);
- L('GPD TRACK - Relatório de movimentações',16,1);L('Período: '+br(RF)+' a '+br(RT));L('Emitido em: '+fd(new Date()));y+=3;
- L('Retiradas: '+ms.length+'   Devoluções: '+dv.length+'   Tempo médio de uso: '+avg.toFixed(1)+' h',11,1);y+=2;
- [['Mais utilizadas',rk(()=>true)],['Mais atrasos',rk(lt)],['Mais avarias',rk(x=>x.condicao&&x.condicao!='Bom')]].forEach(([t,a])=>{L(t,11,1);L(a.length?a.join('\n'):'Sem dados.');y+=1});
- L('Sob responsabilidade agora',11,1);const h=P.map(p=>[p,M.filter(x=>x.personId==p.id&&!x.devolvida)]).filter(a=>a[1].length);L(h.length?h.map(([p,w])=>p.nome+': '+w.map(x=>tool(x.toolId).nome+' x'+qn(x)).join(', ')).join('\n'):'Nenhuma.');y+=2;
- L('Movimentações do período',11,1);
- ms.sort((a,b)=>a.saida.localeCompare(b.saida)).forEach(x=>L(fd(x.saida)+' | '+tool(x.toolId).nome+(qn(x)>1?' x'+qn(x):'')+' | '+person(x.personId).nome+(x.servico?' | '+x.servico:'')+' | '+(x.devolvida?'Devolvida '+fd(x.devolvida)+(x.condicao&&x.condicao!='Bom'?' ('+x.condicao+')':''):'Em aberto, previsão '+fd(x.prevista)),9));
+let AUDU={};
+const whoA=u=>{const e=AUDU[u];if(!e)return '—';const p=P.find(p=>EM[p.id]==e);return p?p.nome:e};
+async function pdf(){
+ const box=document.createElement('div');box.style.cssText='position:fixed;left:-9999px;top:0;width:760px;padding:16px;background:#fff;color:#10203a;color-scheme:light;--bg:#fff;--card:#fff;--tx:#10203a;--mut:#64708a;--bd:#dbe1ec;--pri:#0b2a5b;font:15px/1.45 system-ui,sans-serif';
+ box.innerHTML=rep();box.querySelectorAll('.np').forEach(e=>e.remove());box.querySelectorAll('.pr').forEach(e=>{e.style.cssText='display:block;margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #0b2a5b'});document.body.appendChild(box);
+ const c=await html2canvas(box,{scale:2,backgroundColor:'#ffffff'});box.remove();
+ const{jsPDF}=window.jspdf,d=new jsPDF('p','mm','a4'),pw=190,pxp=Math.floor(c.width*277/pw);
+ for(let y=0,i=0;y<c.height;y+=pxp,i++){const p=document.createElement('canvas');p.width=c.width;p.height=Math.min(pxp,c.height-y);p.getContext('2d').drawImage(c,0,y,c.width,p.height,0,0,c.width,p.height);if(i)d.addPage();d.addImage(p.toDataURL('image/jpeg',.92),'JPEG',10,10,pw,p.height*pw/c.width)}
  d.save('relatorio-'+RF+'_'+RT+'.pdf')
 }
 init();
